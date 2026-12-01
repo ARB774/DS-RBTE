@@ -80,3 +80,16 @@ test('personal action check asks only what is needed for the current state',()=>
  assert.equal(checkStep('result','DILEMMA',{outcome:'Сотрудники согласились с решением',next:'Продолжать применять D*'}).issues.length,0);
  assert.ok(result.fields.every(field=>!field.options?.some(option=>option.toLocaleLowerCase('ru').includes('проб'))));
 });
+
+test('a legacy injection review about internal fields calls for a new review',()=>{
+ const fields={assumptionKeys:'["bd"]',injections:'{"bd":"Провести совместный разбор"}',routeVersion:'toc-m-006-injections-v1'};
+ const metadataIssue={field:'routeVersion',criterion:'Версия',observation:'Старый идентификатор',question:'Уточните версию'};
+ const encode=(issues:unknown[])=>JSON.stringify({mode:'ai',issues,note:'Проверка'});
+ const legacy={...fields,__check:encode([metadataIssue])};
+ assert.equal(dilemmaStepStatus('assumption-check',legacy,true),'проверка не завершена');
+ assert.equal(dilemmaReady('assumption-check',legacy),false);
+ assert.equal(dilemmaReady('assumption-check',{...fields,__check:encode([])}),true);
+ assert.equal(dilemmaStepStatus('assumption-check',{
+  ...fields,__check:encode([metadataIssue,{...metadataIssue,field:'injections'}]),
+ },true),'требует внимания');
+});

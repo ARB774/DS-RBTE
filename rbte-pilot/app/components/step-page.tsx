@@ -34,7 +34,7 @@ export async function StepPage({id,step}:{id:string;step:string}) {
  const initialFields=sit.profile==='DILEMMA'&&step==='assumptions'
   ?assumptionFields
   :sit.profile==='DILEMMA'&&step==='assumption-check'
-   ?{injections:JSON.stringify(injections),assumptionKeys:JSON.stringify(assumptionChoices?.map(choice=>choice.key)||[]),routeVersion:dilemmaInjectionRouteVersion}
+   ?{...(currentInjectionRoute?injectionDraft?.fields:{}),injections:JSON.stringify(injections),assumptionKeys:JSON.stringify(assumptionChoices?.map(choice=>choice.key)||[]),routeVersion:dilemmaInjectionRouteVersion}
    :draft?.fields||{};
  const injectionChoices=sit.profile==='DILEMMA'&&step==='decision'?assumptionChoices?.flatMap(choice=>injections[choice.key]?[{...choice,injection:injections[choice.key]}]:[])||[]:undefined;
  const history=allHistory.filter((r:any)=>r.snapshot?.pilotVersion===2&&r.snapshot.step===step).map((r:any)=>({number:r.number,createdAt:r.createdAt.toISOString(),fields:r.snapshot.fields,comment:r.comment||''}));
