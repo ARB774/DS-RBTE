@@ -40,9 +40,9 @@ test('cloud and assumptions receive Pack-TOC; S0 gets admission criteria rather 
   assert.match(admission.find(s => s.id === 'DS-RBTE.S0')!.text, /доступ|данны/);
 });
 
-test('personal dilemma receives one canonical Pack-TOC pattern', () => {
+test('personal dilemma receives its cloud pattern and mandatory assumption analysis method', () => {
   const evidence = dilemmaAssistantEvidence('cloud').filter(source => source.repo === 'Victor57618/Pack-TOC');
-  assert.deepEqual(evidence.map(source => source.id), ['TOCT.13']);
+  assert.deepEqual(evidence.map(source => source.id), ['TOCT.13', 'TOC.M.004']);
 });
 
 test('current mentor documentation carries the previously accepted pilot corrections', () => {
