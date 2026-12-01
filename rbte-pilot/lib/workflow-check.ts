@@ -7,6 +7,17 @@ export type AssistantMcpRetrieval={transport:'mcp-stdio';server:'pilot-mentor-me
 export type DilemmaRevisionField='goal'|'needA'|'needB'|'actionA'|'actionB';
 export type AssumptionState='Есть основания'|'Есть основания сомневаться'|'Недостаточно данных';
 export type WorkflowCheck={mode:'local'|'ai';issues:MethodIssue[];note:string;assumptionState?:AssumptionState;acceptedRevisions?:Partial<Record<DilemmaRevisionField,string>>;method?:{version:string;methodId:string;sourceIds:string[]};semantic?:{status:'completed';retrieval:AssistantMcpRetrieval;links:LinkReview[];verification?:{model:string;passes:number}}};
+export function readWorkflowCheck(step:string,profile:Profile,raw:string|undefined):WorkflowCheck|null{
+ try{
+  const report=JSON.parse(raw||'null') as WorkflowCheck|null;
+  if(!report||!Array.isArray(report.issues))return null;
+  if(profile!=='DILEMMA'||step!=='assumption-check'||report.mode!=='ai')return report;
+  const issues=report.issues.filter(issue=>issue.field!=='routeVersion'&&issue.field!=='assumptionKeys');
+  // A legacy response about metadata alone did not review the learner's work.
+  if(report.issues.length>0&&issues.length===0)return null;
+  return {...report,issues};
+ }catch{return null;}
+}
 export function readAssumptionKeys(value:string|undefined):string[]{
  try{const parsed:unknown=JSON.parse(value||'[]');return Array.isArray(parsed)&&parsed.length<=20&&parsed.every(key=>typeof key==='string'&&key.length<=100)?[...new Set(parsed)]:[];}catch{return [];}
 }
