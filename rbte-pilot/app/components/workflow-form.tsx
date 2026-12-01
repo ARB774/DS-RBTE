@@ -17,7 +17,7 @@ import { AssistantHelpPanel } from './assistant-help-panel';
 import { cloudGroups,nodeFields,profileQuestions,profileLinks,methodNotes,type Profile,type CloudNode,type MethodIssue } from '@/lib/cloud-method';
 import { upsertDilemmaReviewReply } from '@/lib/dilemma-review-replies';
 import { isCurrentDecisionReviewVersion,logicLinkKeys,personalDecisionConditionLabel,readSelectedDecisionKeys,type StepDefinition,stepOrder,steps } from '@/lib/steps';
-import { allAssumptionInjectionsComplete,checkStep,readInjections,type WorkflowCheck } from '@/lib/workflow-check';
+import { allAssumptionInjectionsComplete,checkStep,readInjections,readWorkflowCheck,type WorkflowCheck } from '@/lib/workflow-check';
 import { CloudDiagram } from './cloud-diagram';
 import { SolutionDiagram } from './solution-diagram';
 type History={number:number;createdAt:string;fields:Record<string,string>;comment:string};
@@ -40,7 +40,7 @@ export function WorkflowForm({id,step,profile,definition,initial,initialVersion,
  const entry=cloudEntryFields(step,initial);
  const legacyCloud=entry!==initial&&Object.values(nodeFields).some(key=>initial[key]);
  const defaults=()=>Object.fromEntries(definition.fields.map(f=>[f.key,f.options?.[0]??'']));
- const storedReport=(()=>{try{return entry.__check?JSON.parse(entry.__check) as WorkflowCheck:null;}catch{return null;}})();
+ const storedReport=readWorkflowCheck(step,profile,entry.__check);
  const obsoleteDecisionReview=personalDecision&&storedReport?.mode==='ai'&&!isCurrentDecisionReviewVersion(storedReport.method?.version);
  const initialReport=obsoleteDecisionReview?null:personalAssumptions||personalTrial?checkStep(step,profile,entry):personalAssumptionCheck&&storedReport?.mode!=='ai'?checkStep(step,profile,entry):storedReport;
  const initialReviewMissing=assistantReviewRequired&&initialVersion>0&&entry.__draft!=='true'&&initialReport?.mode!=='ai';

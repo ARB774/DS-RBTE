@@ -22,7 +22,8 @@ export async function askDilemmaAssistantHelp(input:unknown):Promise<{answer?:st
  try{
   const {situation}=await ownedWorkflow(db,me.id,parsed.data.id);
   if(situation.profile!=='DILEMMA'||(parsed.data.step!=='details'&&!definitionFor(parsed.data.step,'DILEMMA')))throw new Error('Assistant help unavailable');
-  const fields=Object.fromEntries(Object.entries(parsed.data.currentFields).filter(([key])=>!key.startsWith('__')));
+  const fields=Object.fromEntries(Object.entries(parsed.data.currentFields).filter(([key])=>
+   !key.startsWith('__')&&(parsed.data.step!=='assumption-check'||key==='injections')));
   const answer=await answerDilemmaAssistantHelp({
    step:parsed.data.step,stepTitle:dilemmaTitle(parsed.data.step),question:parsed.data.question,history:parsed.data.history,
    situation:{signal:situation.signal||'',task:situation.task||'',desiredChange:situation.desiredChange||''},

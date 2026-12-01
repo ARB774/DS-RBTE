@@ -169,6 +169,9 @@ test('assistant accepts an alternative capability that makes a true belief non-b
  assert.match(reviewBody.instructions,/используй только маршрут и критерии из methodEvidence/);
  assert.doesNotMatch(reviewBody.instructions,/фактах|контрпримерах|поставить его под сомнение|фантастическ|реализуемост/);
  assert.equal(accepted.issues.length,0);
+ const modelInput=JSON.parse(reviewBody.input);
+ assert.deepEqual(Object.keys(modelInput.context[0].fields),['injections']);
+ assert.deepEqual(modelInput.definition.fields.map((field:{key:string})=>field.key),['injections']);
  const injectionsReference=reviewBody.text.format.schema.properties.issues.items.properties.field.enum.find((value:string)=>value.startsWith('injections —'));
  const rejected=await evaluateWorkflow('assumption-check',{profile:'DILEMMA',signal:'эпизод'},[{step:'assumption-check',fields}],{key:'fake',model:'fake'},(async()=>new Response(JSON.stringify({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({issues:[{field:injectionsReference,criterion:'Инъекция должна снять ограничивающую силу убеждения',observation:'Мы надеемся, что всё получится',question:'Какое новое правило выбора заменит прежнее убеждение?',sourceIds:['DS-RBTE.DILEMMA.ASSISTANT-SPEC']}],note:'Запись не делает убеждение неверным и не задаёт нового правила выбора.'})}]}]}))) as typeof fetch,dilemmaDocs);
  assert.equal(rejected.issues[0].field,'injections');
