@@ -20,14 +20,28 @@ export async function askDilemmaAssistantHelp(input:unknown):Promise<{answer?:st
  const parsed=request.safeParse(input);if(!parsed.success)return {error:'Введите вопрос помощнику.'};
  const me=await requireUser();
  try{
-  const {situation}=await ownedWorkflow(db,me.id,parsed.data.id);
+  const {situation,drafts}=await ownedWorkflow(db,me.id,parsed.data.id);
   if(situation.profile!=='DILEMMA'||(parsed.data.step!=='details'&&!definitionFor(parsed.data.step,'DILEMMA')))throw new Error('Assistant help unavailable');
-  const fields=Object.fromEntries(Object.entries(parsed.data.currentFields).filter(([key])=>
-   !key.startsWith('__')&&(parsed.data.step!=='assumption-check'||key==='injections')));
+  let remainingContext=60000;
+  function publicFields(step:string,values:Record<string,string>){
+   const entries:[string,string][]=[];
+   for(const [key,value] of Object.entries(values)){
+    if(key.startsWith('__')||(step==='assumption-check'&&!['injections','assumptionKeys'].includes(key))||!value||remainingContext<=0)continue;
+    const text=value.slice(0,Math.min(8000,remainingContext));
+    remainingContext-=text.length;entries.push([key,text]);
+    if(entries.length===40)break;
+   }
+   return Object.fromEntries(entries);
+  }
+  const fields=publicFields(parsed.data.step,parsed.data.currentFields);
+  const workflowSteps=drafts
+   .filter((draft:any)=>draft.step!==parsed.data.step&&definitionFor(draft.step,'DILEMMA'))
+   .map((draft:any)=>({step:draft.step,stepTitle:dilemmaTitle(draft.step),fields:publicFields(draft.step,draft.fields)}))
+   .filter((draft:any)=>Object.keys(draft.fields).length>0);
   const answer=await answerDilemmaAssistantHelp({
    step:parsed.data.step,stepTitle:dilemmaTitle(parsed.data.step),question:parsed.data.question,history:parsed.data.history,
    situation:{signal:situation.signal||'',task:situation.task||'',desiredChange:situation.desiredChange||''},
-   currentFields:fields,currentIssue:parsed.data.currentIssue,
+   currentFields:fields,workflowSteps,currentIssue:parsed.data.currentIssue,
   },reviewConfig());
   return answer;
  }catch(error){

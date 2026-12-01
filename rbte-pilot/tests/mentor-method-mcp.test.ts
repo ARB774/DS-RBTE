@@ -52,8 +52,9 @@ test('personal dilemma reads its assistant documentation through the same verifi
     }
     const sources = await retrieveDilemmaAssistantMethods('cloud');
     const detailsSources = await retrieveDilemmaAssistantMethods('details');
-    assert.deepEqual(sources.map(source => source.id).sort(), ['DS-RBTE.ASSISTANT-SKILL', 'DS-RBTE.DILEMMA.ASSISTANT-SPEC', 'TOCT.13']);
-    assert.deepEqual(detailsSources.map(source => source.id).sort(), ['DS-RBTE.ASSISTANT-SKILL', 'DS-RBTE.DILEMMA.ASSISTANT-SPEC', 'TOCT.13']);
+    assert.deepEqual(sources.map(source => source.id).sort(), ['DS-RBTE.ASSISTANT-SKILL', 'DS-RBTE.DILEMMA.ASSISTANT-SPEC', 'TOC.M.004', 'TOCT.13']);
+    assert.deepEqual(detailsSources.map(source => source.id).sort(), ['DS-RBTE.ASSISTANT-SKILL', 'DS-RBTE.DILEMMA.ASSISTANT-SPEC', 'TOC.M.004', 'TOCT.13']);
+    assert.ok(sources.some(s => s.id === 'TOC.M.004' && s.text.includes('исходн')));
     assert.ok(sources.some(s => s.id === 'DS-RBTE.ASSISTANT-SKILL' && s.text.includes('помощник')));
     assert.ok(sources.some(s => s.id === 'DS-RBTE.DILEMMA.ASSISTANT-SPEC' && /Для каждого принятого участником предположения активная роль помогает\s+сформулировать инъекцию `D\*`/.test(s.text)));
     assert.ok(sources.some(s => s.id === 'DS-RBTE.DILEMMA.ASSISTANT-SPEC' && /одно из двух независимых оснований:[\s\S]*делает соответствующее убеждение\s+неверным[\s\S]*оставляет его возможным или верным[\s\S]*прежнее действие необязательным/.test(s.text)));
