@@ -56,11 +56,11 @@ export async function listMySituationsAction() {
     .where(eq(situations.creatorId, me.id))
     .orderBy(desc(situations.updatedAt));
   const { dilemmaResume }=await import('@/lib/dilemma-navigation');
-  const { hashBasis,contextOf }=await import('@/lib/workflow-store');
+  const { workflowBasisFresh,contextOf }=await import('@/lib/workflow-store');
   return Promise.all(rows.map(async row=>{
     if(row.profile!=='DILEMMA')return row;
     const drafts=await db.select().from(stepDrafts).where(eq(stepDrafts.situationId,row.id));
-    const resumeStep=dilemmaResume(drafts.map(d=>({...d,fresh:d.fields.__basis===hashBasis(d.step,row.profile,contextOf(row),drafts)})));
+    const resumeStep=dilemmaResume(drafts.map(d=>({...d,fresh:workflowBasisFresh(d,d.step,row.profile,contextOf(row),drafts)})));
     return {...row,resumeStep};
   }));
 }

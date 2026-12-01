@@ -9,7 +9,7 @@ import { checkCloud,cloudGroups,profileLinks,type Profile } from '../lib/cloud-m
 import { definitionFor,dilemmaDecisionReviewVersion,isCurrentDecisionReviewVersion,parseStepFields,personalDecisionConditionLabel,readSelectedDecisionKeys,stepOrder } from '../lib/steps';
 import { allAssumptionInjectionsComplete,checkStep,basisData,readInjections } from '../lib/workflow-check';
 import { evaluateWorkflow } from '../lib/workflow-ai';
-import { contextOf,hashBasis } from '../lib/workflow-store';
+import { contextOf,hashBasis,workflowBasisFresh } from '../lib/workflow-store';
 import { persistDraft } from '../lib/drafts';
 import { persistSituation } from '../lib/create-situation';
 import { stepDrafts,users,revisions,situations } from '../db/schema';
@@ -26,9 +26,9 @@ test('personal dilemma forms one injection for every assumption before choosing'
  assert.match(draftsAction,/situation\.profile==='DILEMMA'&&!\['assumptions','trial','result'\]\.includes\(step\)[\s\S]*reviewWorkflow\(id,step,savedVersion,true\)/);
  assert.doesNotMatch(draftsAction,/step==='assumption-check'[\s\S]*return \{version:savedVersion,report:checkStep/);
  assert.doesNotMatch(workflowForm,/Дополнительно проверить смысл с ИИ/);
- assert.match(workflowForm,/assistantReviewRequired=personal&&!personalAssumptions&&!personalTrial&&!personalResult/);
+ assert.match(workflowForm,/assistantReviewRequired=conflictReviewRequired\|\|\(personal&&!personalAssumptions&&!personalTrial\)/);
  assert.match(workflowForm,/Исходные предположения сохранены без оспаривания/);
- assert.match(workflowForm,/!personalCloud&&!personalAssumptions&&!personalAssumptionCheck&&!personalTrial&&!personalResult&&currentReport/);
+ assert.match(workflowForm,/!personalCloud&&!personalAssumptions&&!personalAssumptionCheck&&!personalTrial&&currentReport/);
  assert.match(workflowForm,/assumptionChoices\.map\(\(choice,index\)=>/);
  assert.match(workflowForm,/<table className="w-full border-collapse">/);
  assert.match(workflowForm,/Исходное убеждение<\/th><th[\s\S]*Инъекция, опровергающая убеждение/);
@@ -89,7 +89,7 @@ test('personal dilemma application checks only interface completeness',()=>{
 });
 test('current step checks do not require future decisions or results',()=>{
  assert.deepEqual(checkStep('cloud','DILEMMA',{...cloud,actionsCheck:'Да',needsCheck:'Да',goalCheck:'Да'}).issues,[]);
- assert.ok(checkStep('logic','DILEMMA',{ab:'Не знаю'}).issues.some(i=>i.field==='ab'));
+ assert.ok(!checkStep('logic','DILEMMA',{ab:'Не знаю'}).issues.some(i=>i.field==='ab'));
  assert.deepEqual(checkStep('decision','DILEMMA',{selected:'["ab"]',finalInjection:'Изолировать передаваемый фрагмент кода',reason:'Сохраняет скорость без передачи всей разработки',conditionB:'Сохранять коммерческую тайну бизнеса',ensureB:'Изоляция не раскрывает полный замысел',ensureC:'ИИ ускоряет изолированную задачу'}).issues,[]);
  assert.ok(checkStep('decision','DILEMMA',{selected:'["ab"]',finalInjection:'Решение',reason:'Причина',ensureB:'Причина B',ensureC:'Причина C'}).issues.some(issue=>issue.field==='conditionB'));
  assert.ok(!checkStep('decision','DILEMMA',{selected:'["ab"]',finalInjection:'Решение',reason:'Причина',conditionB:'Новое B*',ensureB:'Причина B',ensureC:'Причина C'}).issues.some(issue=>issue.field==='conditionC'));
@@ -97,11 +97,23 @@ test('current step checks do not require future decisions or results',()=>{
 test('freshness ignores check metadata and future steps but tracks upstream edits',()=>{
  const original=[{step:'cloud',fields:cloud},{step:'logic',fields:{ab:'Да'}}];
  const basis=basisData('logic','DILEMMA','эпизод',original);
+ assert.ok(!basis.includes('methodVersion'));
  assert.equal(basis,basisData('logic','DILEMMA','эпизод',[...original,{step:'result',fields:{actual:'позже'}}]));
  assert.equal(basis,basisData('logic','DILEMMA','эпизод',original.map(d=>({...d,fields:{...d.fields,__check:'metadata'}}))));
  assert.notEqual(basis,basisData('logic','DILEMMA','эпизод',[{step:'cloud',fields:{...cloud,goal:'Новая общая цель'}},original[1]]));
  assert.notEqual(basis,basisData('logic','IMMUNITY','эпизод',original));
  assert.notEqual(hashBasis('logic','DILEMMA',contextOf({signal:'эпизод',task:'исходная задача'}),original),hashBasis('logic','DILEMMA',contextOf({signal:'эпизод',task:'новая задача'}),original));
+});
+test('legacy freshness ignores documentation updates but still detects later upstream edits',()=>{
+ const legacyBasis='a'.repeat(64);
+ const logic={step:'logic',fields:{ab:'Да',__basis:legacyBasis},updatedAt:new Date('2026-11-20T12:00:00Z')};
+ const olderCloud={step:'cloud',fields:cloud,updatedAt:new Date('2026-11-20T11:00:00Z')};
+ assert.equal(workflowBasisFresh(logic,'logic','DILEMMA','эпизод',[olderCloud,logic]),true);
+ const newerCloud={...olderCloud,updatedAt:new Date('2026-11-20T13:00:00Z')};
+ assert.equal(workflowBasisFresh(logic,'logic','DILEMMA','эпизод',[newerCloud,logic]),false);
+ const current={...logic,fields:{...logic.fields,__basis:hashBasis('logic','DILEMMA','эпизод',[olderCloud,logic])}};
+ assert.match(current.fields.__basis,/^content-v1:[0-9a-f]{64}$/);
+ assert.equal(workflowBasisFresh(current,'logic','DILEMMA','эпизод',[olderCloud,current]),true);
 });
 test('invalid fields and option values are rejected; caller cannot forge check metadata',()=>{
  assert.throws(()=>parseStepFields('logic',{ab:'incorrect'},'DILEMMA'));
@@ -142,7 +154,7 @@ test('semantic review sends only current/earlier content and validates field ref
  let dilemmaBody:any;
  await evaluateWorkflow('logic',{profile:'DILEMMA',signal:'эпизод'},[{step:'cloud',fields:cloud},{step:'logic',fields:{ab:'Да'}}],{key:'fake',model:'fake',dilemmaModel:'gpt-5.4'},(async(_url,init)=>{dilemmaBody=JSON.parse(String(init?.body));return new Response(JSON.stringify({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({issues:[],note:'Проверено по документации.'})}]}]}));}) as typeof fetch,dilemmaDocs);
  const dilemmaInput=JSON.parse(dilemmaBody.input);
- assert.deepEqual(dilemmaInput.methodEvidence.map((source:any)=>source.id).sort(),['DS-RBTE.ASSISTANT-SKILL','DS-RBTE.DILEMMA.ASSISTANT-SPEC']);
+ assert.deepEqual(dilemmaInput.methodEvidence.map((source:any)=>source.id).sort(),['DS-RBTE.ASSISTANT-SKILL','DS-RBTE.DILEMMA.ASSISTANT-SPEC','TOCT.13']);
  assert.equal(dilemmaBody.model,'gpt-5.4');
  assert.deepEqual(dilemmaInput.definition.fields.find((field:any)=>field.key==='acReason'),{key:'acReason',label:'Исходное предположение: для того чтобы A, необходимо C, потому что…',issueField:'acReason — Исходное предположение: для того чтобы A, необходимо C, потому что…'});
  assert.equal(dilemmaInput.questions,undefined);assert.equal(dilemmaInput.learningCriteria,undefined);assert.equal(dilemmaInput.toc,undefined);assert.equal(dilemmaInput.evidence,undefined);

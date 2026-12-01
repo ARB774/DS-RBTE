@@ -3,7 +3,7 @@ import { stepDrafts } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import { definitionFor } from '@/lib/steps';
 import { dilemmaStepStatus,dilemmaResume } from '@/lib/dilemma-navigation';
-import { hashBasis,contextOf } from '@/lib/workflow-store';
+import { workflowBasisFresh,contextOf } from '@/lib/workflow-store';
 import { actionRows } from '@/lib/dilemma-actions';
 import { LocalReviewPanel } from '@/app/components/local-review';
 import Link from 'next/link';
@@ -20,7 +20,7 @@ export default async function Summary({params}:{params:Promise<{id:string}>}){
  const situation=await getSituationAction(id);if(!situation)notFound();
  const drafts=await db.select().from(stepDrafts).where(eq(stepDrafts.situationId,id));
  const archivedResult=drafts.find(draft=>draft.step==='result');
- const progress=drafts.map(d=>({...d,fresh:d.fields.__basis===hashBasis(d.step,situation.profile,contextOf(situation),drafts)}));
+ const progress=drafts.map(d=>({...d,fresh:workflowBasisFresh(d,d.step,situation.profile,contextOf(situation),drafts)}));
  const resume=dilemmaResume(progress);
  const agentReportsEnabled=situation.profile==='CONFLICT'||situation.profile==='DILEMMA';
  const report=agentReportsEnabled?await readAgentReport(situation.id):null;
