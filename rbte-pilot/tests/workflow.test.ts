@@ -236,3 +236,34 @@ test('database persistence: four profiles, history, ownership, locked situations
   }
  }finally{await pg.close();}
 });
+
+test('firefighting description uses its own saved fields and Pack-TOC sources',async()=>{
+ const report=await evaluateWorkflow('details',{profile:'LT_CLOUD',signal:'Критичная партия отгружена.'},[
+  {step:'details',fields:{signal:'Критичная партия отгружена.',task:''}},
+  {step:'trial',fields:{expected:'FUTURE_TRIAL'}},
+ ],{key:'test-key',model:'test-model'},async(_url,init)=>{
+  const request=JSON.parse(String(init?.body));
+  const input=JSON.parse(request.input);
+  assert.deepEqual(input.context.map((item:{step:string})=>item.step),['details']);
+  assert.ok(input.evidence.some((item:{id:string})=>item.id==='TOCT.15'));
+  assert.ok(request.text.format.schema.properties.issues.items.properties.field.enum.includes('task'));
+  return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({
+   note:'Уточните рабочую задачу.',
+   issues:[{field:'task',criterion:'Рабочая задача',observation:'Поле пустое',question:'Какой результат нужен?',sourceIds:['TOCT.15']}],
+  })}]}]});
+ });
+ assert.equal(report.issues[0].field,'task');
+});
+
+test('negative branch retains one question when OpenAI returns multiple valid issues',async()=>{
+ const issue={field:'condition',criterion:'Условие',observation:'Не раскрыто',question:'Когда возникает риск?',sourceIds:['TOCT.9']};
+ const report=await evaluateWorkflow('negative-branch',{profile:'LT_CLOUD',signal:'Срочная партия'},[],{key:'test-key',model:'test-model'},async(_url,init)=>{
+  const {input}=JSON.parse(String(init?.body));
+  assert.deepEqual(JSON.parse(input).evidence.map((item:{id:string})=>item.id),['TOCT.9','TOC.WP.006']);
+  return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({
+   note:'Уточните цепочку.',
+   issues:[issue,{...issue,field:'protection'}],
+  })}]}]});
+ });
+ assert.deepEqual(report.issues,[issue]);
+});
