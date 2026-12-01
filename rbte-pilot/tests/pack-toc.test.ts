@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { TOC_COMMIT,TOC_VERSION,tocProfiles,tocSources,tocCriteriaForStep } from '../lib/pack-toc';
+import { TOC_COMMIT,tocProfiles,tocSources,tocCriteriaForStep } from '../lib/pack-toc';
 import { checkCloud,cloudGroups,profileQuestions,type Profile } from '../lib/cloud-method';
 import { checkStep,basisData } from '../lib/workflow-check';
 import { definitionFor,stepOrder } from '../lib/steps';
@@ -55,7 +55,7 @@ test('assumption focus does not impose all links or a fixed number of beliefs',(
  assert.equal(immunity.fields.find(f=>f.key==='cd')?.required,true);
  assert.equal(immunity.fields.find(f=>f.key==='ab')?.required,false);
  assert.ok(!checkStep('assumptions','DILEMMA',{bd:'Потому что поставка возможна только сегодня'}).issues.some(i=>i.sourceIds?.includes('TOC.WP.003')));
- assert.ok(basisData('cloud','IMMUNITY','episode',[]).includes(TOC_VERSION));
+ assert.ok(!basisData('cloud','IMMUNITY','episode',[]).includes('methodVersion'));
 });
 test('runtime retrieval reads authenticated-source snapshots instead of a repository placeholder',async()=>{
  const records=await getTocEvidence('IMMUNITY','cloud');

@@ -9,7 +9,7 @@ import { checkCloud,cloudGroups,profileLinks,type Profile } from '../lib/cloud-m
 import { definitionFor,dilemmaDecisionReviewVersion,isCurrentDecisionReviewVersion,parseStepFields,personalDecisionConditionLabel,readSelectedDecisionKeys,stepOrder } from '../lib/steps';
 import { allAssumptionInjectionsComplete,checkStep,basisData,readInjections } from '../lib/workflow-check';
 import { evaluateWorkflow } from '../lib/workflow-ai';
-import { contextOf,hashBasis } from '../lib/workflow-store';
+import { contextOf,hashBasis,workflowBasisFresh } from '../lib/workflow-store';
 import { persistDraft } from '../lib/drafts';
 import { persistSituation } from '../lib/create-situation';
 import { stepDrafts,users,revisions,situations } from '../db/schema';
@@ -97,11 +97,23 @@ test('current step checks do not require future decisions or results',()=>{
 test('freshness ignores check metadata and future steps but tracks upstream edits',()=>{
  const original=[{step:'cloud',fields:cloud},{step:'logic',fields:{ab:'Да'}}];
  const basis=basisData('logic','DILEMMA','эпизод',original);
+ assert.ok(!basis.includes('methodVersion'));
  assert.equal(basis,basisData('logic','DILEMMA','эпизод',[...original,{step:'result',fields:{actual:'позже'}}]));
  assert.equal(basis,basisData('logic','DILEMMA','эпизод',original.map(d=>({...d,fields:{...d.fields,__check:'metadata'}}))));
  assert.notEqual(basis,basisData('logic','DILEMMA','эпизод',[{step:'cloud',fields:{...cloud,goal:'Новая общая цель'}},original[1]]));
  assert.notEqual(basis,basisData('logic','IMMUNITY','эпизод',original));
  assert.notEqual(hashBasis('logic','DILEMMA',contextOf({signal:'эпизод',task:'исходная задача'}),original),hashBasis('logic','DILEMMA',contextOf({signal:'эпизод',task:'новая задача'}),original));
+});
+test('legacy freshness ignores documentation updates but still detects later upstream edits',()=>{
+ const legacyBasis='a'.repeat(64);
+ const logic={step:'logic',fields:{ab:'Да',__basis:legacyBasis},updatedAt:new Date('2026-11-20T12:00:00Z')};
+ const olderCloud={step:'cloud',fields:cloud,updatedAt:new Date('2026-11-20T11:00:00Z')};
+ assert.equal(workflowBasisFresh(logic,'logic','DILEMMA','эпизод',[olderCloud,logic]),true);
+ const newerCloud={...olderCloud,updatedAt:new Date('2026-11-20T13:00:00Z')};
+ assert.equal(workflowBasisFresh(logic,'logic','DILEMMA','эпизод',[newerCloud,logic]),false);
+ const current={...logic,fields:{...logic.fields,__basis:hashBasis('logic','DILEMMA','эпизод',[olderCloud,logic])}};
+ assert.match(current.fields.__basis,/^content-v1:[0-9a-f]{64}$/);
+ assert.equal(workflowBasisFresh(current,'logic','DILEMMA','эпизод',[olderCloud,current]),true);
 });
 test('invalid fields and option values are rejected; caller cannot forge check metadata',()=>{
  assert.throws(()=>parseStepFields('logic',{ab:'incorrect'},'DILEMMA'));
