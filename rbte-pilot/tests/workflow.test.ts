@@ -26,9 +26,9 @@ test('personal dilemma forms one injection for every assumption before choosing'
  assert.match(draftsAction,/situation\.profile==='DILEMMA'&&!\['assumptions','trial','result'\]\.includes\(step\)[\s\S]*reviewWorkflow\(id,step,savedVersion,true\)/);
  assert.doesNotMatch(draftsAction,/step==='assumption-check'[\s\S]*return \{version:savedVersion,report:checkStep/);
  assert.doesNotMatch(workflowForm,/Дополнительно проверить смысл с ИИ/);
- assert.match(workflowForm,/assistantReviewRequired=personal&&!personalAssumptions&&!personalTrial&&!personalResult/);
+ assert.match(workflowForm,/assistantReviewRequired=conflictReviewRequired\|\|\(personal&&!personalAssumptions&&!personalTrial\)/);
  assert.match(workflowForm,/Исходные предположения сохранены без оспаривания/);
- assert.match(workflowForm,/!personalCloud&&!personalAssumptions&&!personalAssumptionCheck&&!personalTrial&&!personalResult&&currentReport/);
+ assert.match(workflowForm,/!personalCloud&&!personalAssumptions&&!personalAssumptionCheck&&!personalTrial&&currentReport/);
  assert.match(workflowForm,/assumptionChoices\.map\(\(choice,index\)=>/);
  assert.match(workflowForm,/<table className="w-full border-collapse">/);
  assert.match(workflowForm,/Исходное убеждение<\/th><th[\s\S]*Инъекция, опровергающая убеждение/);
@@ -89,7 +89,7 @@ test('personal dilemma application checks only interface completeness',()=>{
 });
 test('current step checks do not require future decisions or results',()=>{
  assert.deepEqual(checkStep('cloud','DILEMMA',{...cloud,actionsCheck:'Да',needsCheck:'Да',goalCheck:'Да'}).issues,[]);
- assert.ok(checkStep('logic','DILEMMA',{ab:'Не знаю'}).issues.some(i=>i.field==='ab'));
+ assert.ok(!checkStep('logic','DILEMMA',{ab:'Не знаю'}).issues.some(i=>i.field==='ab'));
  assert.deepEqual(checkStep('decision','DILEMMA',{selected:'["ab"]',finalInjection:'Изолировать передаваемый фрагмент кода',reason:'Сохраняет скорость без передачи всей разработки',conditionB:'Сохранять коммерческую тайну бизнеса',ensureB:'Изоляция не раскрывает полный замысел',ensureC:'ИИ ускоряет изолированную задачу'}).issues,[]);
  assert.ok(checkStep('decision','DILEMMA',{selected:'["ab"]',finalInjection:'Решение',reason:'Причина',ensureB:'Причина B',ensureC:'Причина C'}).issues.some(issue=>issue.field==='conditionB'));
  assert.ok(!checkStep('decision','DILEMMA',{selected:'["ab"]',finalInjection:'Решение',reason:'Причина',conditionB:'Новое B*',ensureB:'Причина B',ensureC:'Причина C'}).issues.some(issue=>issue.field==='conditionC'));
@@ -142,7 +142,7 @@ test('semantic review sends only current/earlier content and validates field ref
  let dilemmaBody:any;
  await evaluateWorkflow('logic',{profile:'DILEMMA',signal:'эпизод'},[{step:'cloud',fields:cloud},{step:'logic',fields:{ab:'Да'}}],{key:'fake',model:'fake',dilemmaModel:'gpt-5.4'},(async(_url,init)=>{dilemmaBody=JSON.parse(String(init?.body));return new Response(JSON.stringify({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({issues:[],note:'Проверено по документации.'})}]}]}));}) as typeof fetch,dilemmaDocs);
  const dilemmaInput=JSON.parse(dilemmaBody.input);
- assert.deepEqual(dilemmaInput.methodEvidence.map((source:any)=>source.id).sort(),['DS-RBTE.ASSISTANT-SKILL','DS-RBTE.DILEMMA.ASSISTANT-SPEC']);
+ assert.deepEqual(dilemmaInput.methodEvidence.map((source:any)=>source.id).sort(),['DS-RBTE.ASSISTANT-SKILL','DS-RBTE.DILEMMA.ASSISTANT-SPEC','TOCT.13']);
  assert.equal(dilemmaBody.model,'gpt-5.4');
  assert.deepEqual(dilemmaInput.definition.fields.find((field:any)=>field.key==='acReason'),{key:'acReason',label:'Исходное предположение: для того чтобы A, необходимо C, потому что…',issueField:'acReason — Исходное предположение: для того чтобы A, необходимо C, потому что…'});
  assert.equal(dilemmaInput.questions,undefined);assert.equal(dilemmaInput.learningCriteria,undefined);assert.equal(dilemmaInput.toc,undefined);assert.equal(dilemmaInput.evidence,undefined);
