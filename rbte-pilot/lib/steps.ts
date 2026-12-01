@@ -75,8 +75,9 @@ export const steps:Record<string,StepDefinition>={
  assumptions:{title:'4 · Выявление исходных посылок',fields:['ab','ac','bd','cd','conflict'].flatMap(key=>[text(key,assumptionLabels[key],undefined),text(key+'Source','На чём основаны посылки: наблюдения, правила, предположения?',undefined)])},
  'assumption-check':{title:'5 · Проверка исходных посылок',fields:[text('selected','Какую посылку и связь проверяете?'),text('support','Какие факты поддерживают посылку?'),text('counter','Какие есть исключения или противоречащие наблюдения?'),text('conditions','В каких условиях посылка верна, а в каких требует пересмотра?'),text('unknown','Что неизвестно и как это проверить?'),choice('state','Состояние посылки',['Не проверено','Есть основания','Есть основания сомневаться','Недостаточно данных']),text('behavior','Что вы замечаете в текущем поведении?',['IMMUNITY']),text('history','Когда возникло убеждение и применимо ли оно сейчас?',['IMMUNITY'])]},
  decision:{...legacySteps.decision,title:'6 · Поиск и обоснование решения',fields:[...legacySteps.decision.fields.map(f=>({...f,required:!['optionB','optionC'].includes(f.key)})),text('link','Какую связь и исходную посылку меняет решение?'),text('ensureB','D* обеспечит B, потому что…'),text('ensureC','D* обеспечит C, потому что…'),text('ensureA','Как сохранение B и C помогает достичь A?')]},
- trial:{...legacySteps.trial,title:'7 · План проверки решения на практике',fields:[text('selectedAssumption','Какую посылку или решение проверяет это действие?'),...legacySteps.trial.fields.map(f=>({...f,required:f.key!=='obstacle'})),text('partner','С кем обсудите достаточность и допустимость испытания?',['IMMUNITY'])]},
- result:{...legacySteps.result,title:'8 · Результат и пересмотр',fields:[...legacySteps.result.fields.map(f=>({...f,required:true,options:f.key==='next'?['Наблюдать','Повторить проверку на практике','Изменить решение','Пересмотреть посылку','Вернуться к туче','Завершить']:f.options})),text('needB','Что произошло с потребностью B?'),text('needC','Что произошло с потребностью C?'),text('goal','Как изменилось достижение A?'),text('assumption','Что выяснилось о выбранной посылке?')]}
+ 'negative-branch':{title:'7 · Негативная ветвь решения',fields:[text('condition','При каком условии может возникнуть проблема?'),text('mechanism','Что произойдёт вследствие решения при этом условии?'),text('harm','Какое нежелательное последствие возникнет и кого затронет?'),text('protection','Что изменить в решении, чтобы прервать эту цепочку?')]},
+ trial:{...legacySteps.trial,title:'8 · План проверки решения на практике',fields:[text('selectedAssumption','Какую посылку или решение проверяет это действие?'),...legacySteps.trial.fields.map(f=>({...f,required:f.key!=='obstacle'})),text('partner','С кем обсудите достаточность и допустимость испытания?',['IMMUNITY'])]},
+ result:{...legacySteps.result,title:'Архив результата и пересмотра',fields:[...legacySteps.result.fields.map(f=>({...f,required:true,options:f.key==='next'?['Наблюдать','Повторить проверку на практике','Изменить решение','Пересмотреть посылку','Вернуться к туче','Завершить']:f.options})),text('needB','Что произошло с потребностью B?'),text('needC','Что произошло с потребностью C?'),text('goal','Как изменилось достижение A?'),text('assumption','Что выяснилось о выбранной посылке?')]}
 };
 function profileLinksAll():Field[]{
  const labels:Record<string,string>={ab:'Чтобы достичь A, необходимо B',bd:'Чтобы обеспечить B, необходимо D',ac:'Чтобы достичь A, необходимо C',cd:'Чтобы обеспечить C, необходимо D′',conflict:'D и D′ несовместимы в этих условиях',dc:'D ставит под угрозу C',db:'D′ ставит под угрозу B'};
@@ -104,7 +105,7 @@ steps.cloud.fields=steps.cloud.fields.map(f=>f.key==='recurrence'?{...f,required
 steps.decision.fields.push(text('systemChange','Какое правило, полномочие, сигнал или способность изменится для следующего случая?',['LT_CLOUD']),text('changeOwner','Кто отвечает за изменение и в каких границах оно действует?',['LT_CLOUD']),text('negativeBranch','Какие негативные последствия для C возможны и какие защитные условия нужны?',['LT_CLOUD']),text('partyContributions','Что делает каждая сторона и кто несёт затраты или риски решения?',['CONFLICT']));
 steps.trial.fields.push(text('prediction','Какой конкретный прогноз из убеждения проверяется и какие наблюдения различат объяснения?',['IMMUNITY']),text('nextCaseCriteria','По каким признакам распознают следующий подобный случай и проверят защиту B и C?',['LT_CLOUD']));
 steps.result.fields.push(text('recovery','Как будете распознавать возврат старого действия и восстанавливать новый способ?',['IMMUNITY']));
-export const stepOrder=Object.keys(steps);
+export const stepOrder=Object.keys(steps).filter(step=>step!=='result');
 export function definitionFor(step:string,profile:string):StepDefinition|undefined{
  if(step==='actions'&&profile!=='DILEMMA')return undefined;
  const d=steps[step];if(!d||!Object.hasOwn(tocProfiles,profile))return undefined;
@@ -142,10 +143,17 @@ export function definitionFor(step:string,profile:string):StepDefinition|undefin
      text('ensureC',personalDecisionConditionLabel('ensureC',[])),
     ]
     :d.fields;
- return {...d,title:profile==='DILEMMA'?dilemmaTitle(step):d.title,fields:sourceFields.filter(f=>(!f.profiles||f.profiles.includes(profile))&&!(step==='cloud'&&profile==='DILEMMA'&&!['actionA','actionB','needA','needB','goal'].includes(f.key))).map(f=>{
+ return {...d,title:profile==='DILEMMA'?dilemmaTitle(step):d.title,fields:sourceFields.filter(f=>{
+  if(f.profiles&&!f.profiles.includes(profile))return false;
+  if(step==='cloud'&&profile==='DILEMMA')return ['actionA','actionB','needA','needB','goal'].includes(f.key);
+  if(profile==='CONFLICT'&&(step==='cloud'||step==='logic'))return !f.options||f.key==='otherPositionStatus';
+  if(profile==='CONFLICT'&&step==='assumption-check')return f.key!=='state';
+  if(profile==='CONFLICT'&&step==='decision')return f.key!=='reason';
+  return true;
+ }).map(f=>{
   const node=({goal:'A',needA:'B',needB:'C',actionA:'D',actionB:'Dp'} as const)[f.key as 'goal'];
   const optionalAssumption=step==='assumptions'&&((profile==='IMMUNITY'&&!f.key.startsWith('cd'))||(profile==='CONFLICT'&&['ab','ac','abSource','acSource'].includes(f.key)));
-  return {...f,label:node&&step==='cloud'?tocProfiles[p].labels[node]:f.label,required:optionalAssumption?false:f.required,sourceIds:tocSourceIds(p,step)};
+  return {...f,label:node&&step==='cloud'?tocProfiles[p].labels[node]:f.label,required:optionalAssumption||(profile==='CONFLICT'&&step==='assumption-check'&&f.key!=='selected')?false:f.required,sourceIds:tocSourceIds(p,step)};
  })};
 }
 export const legacyExplore=legacySteps.explore;
