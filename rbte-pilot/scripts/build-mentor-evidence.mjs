@@ -93,7 +93,7 @@ const packManifest = JSON.parse(readFileSync(join(app, 'lib/pack-toc-sources.jso
 const packStages = [
   ['TOCT.13', dilemmaStages],
   ['TOC.M.003', ['S5', 'S6.1', 'S6.2', 'S6.3']],
-  ['TOC.M.004', ['S6.1', 'S6.2', 'S6.3']],
+  ['TOC.M.004', ['S6.1', 'S6.2', 'S6.3', ...dilemmaStages]],
   ['TOCT.6', ['S6.1', 'S6.2', 'S6.3']],
   ['TOCT.7', ['S7', 'S8']],
   ['TOC.WP.003', ['S6.1', 'S6.2', 'S6.3']],
