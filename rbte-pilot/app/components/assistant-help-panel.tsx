@@ -6,7 +6,7 @@ type Message={role:'user'|'assistant';content:string;sourceIds?:string[]};
 type Issue={criterion:string;observation:string;question:string};
 export function AssistantHelpPanel({id,step,fields,issue}:{id:string;step:string;fields:Record<string,string>;issue?:Issue}){
  const [open,setOpen]=useState(false),[question,setQuestion]=useState(''),[messages,setMessages]=useState<Message[]>([]),[pending,setPending]=useState(false),[error,setError]=useState('');
- const quick=['Проверить все сформулированные убеждения','Напомнить правила этого шага','Что сейчас нужно сделать?'];
+ const quick=['Проверить все сформулированные убеждения','Напомнить правила этого шага','Показать следующий шаг'];
  if(issue)quick.splice(1,0,'Объяснить текущее замечание');
  async function send(value=question){
   const text=value.trim();if(!text||pending)return;

@@ -24,6 +24,11 @@ export function readAssumptionKeys(value:string|undefined):string[]{
 export function readInjections(value:string|undefined):Record<string,string>{
  try{const parsed:unknown=JSON.parse(value||'{}');if(!parsed||Array.isArray(parsed)||typeof parsed!=='object')return {};const entries=Object.entries(parsed);if(entries.length>20||entries.some(([key,injection])=>key.length>100||typeof injection!=='string'||injection.length>4000))return {};return Object.fromEntries(entries.map(([key,injection])=>[key,(injection as string).trim()]).filter(([,injection])=>injection));}catch{return {};}
 }
+export function normalizeAssumptionInjectionFields(fields:Record<string,string>,currentKeys:string[]):Record<string,string>{
+ const keys=[...new Set(currentKeys)],injections=readInjections(fields.injections);
+ const currentInjections=Object.fromEntries(keys.flatMap(key=>injections[key]?[[key,injections[key]]]:[]));
+ return {...fields,assumptionKeys:JSON.stringify(keys),injections:JSON.stringify(currentInjections)};
+}
 export function allAssumptionInjectionsComplete(fields:Record<string,string>){
  const keys=readAssumptionKeys(fields.assumptionKeys),injections=readInjections(fields.injections);
  return keys.length>0&&keys.every(key=>Boolean(injections[key]));

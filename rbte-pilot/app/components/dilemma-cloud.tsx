@@ -1,7 +1,7 @@
 'use client';
 import { useEffect,useId,useRef,useState } from 'react';
 import { nodeFields,profileNodeName,type CloudNode,type MethodIssue } from '@/lib/cloud-method';
-import { dilemmaCloudFlow,dilemmaCloudOrder,dilemmaCloudQuestions } from '@/lib/dilemma-cloud-flow';
+import { dilemmaCloudFlow,dilemmaCloudOrder } from '@/lib/dilemma-cloud-flow';
 import { dilemmaLinkFields,dilemmaLinkKeys,dilemmaLinkLabels,type DilemmaLink } from '@/lib/dilemma-review';
 import { dilemmaIssueKey,readDilemmaReviewReplies } from '@/lib/dilemma-review-replies';
 import { tocSources } from '@/lib/pack-toc';
@@ -80,12 +80,11 @@ export function DilemmaCloud({fields,onChange,onReply,onApplyRevision,onProgress
   const own=issues.filter(i=>!i.link&&i.field===field);
   const related=issues.some(i=>i.link&&dilemmaLinkFields[i.link as DilemmaLink]?.includes(field));
   const invalid=own.length>0||related||empty===node;
-  const question=dilemmaCloudQuestions[node];
   return <section key={node} data-node={node} className={'dilemma-bubble dilemma-'+node+(active?' is-current':'')+(invalid?' has-error':'')} aria-label={profileNodeName('DILEMMA',node)}>
    <div className="dilemma-bubble-heading"><label htmlFor={field}>{profileNodeName('DILEMMA',node)}</label>{own.length>0?<button type="button" className="dilemma-issue-badge" aria-pressed={selectedFeedback?.type==='node'&&selectedFeedback.key===node} onClick={()=>selectNodeIssue(node)}>{issueCountLabel(own.length)}</button>:flow.cursor===5&&!flow.editing&&<button type="button" disabled={disabled} onClick={()=>edit(node)}>Исправить</button>}</div>
    <div className="dilemma-bubble-content">
-   {active&&<><p className="dilemma-question" id={field+'-question'}>{question}</p>{(node==='D'||node==='Dp')&&references[node]&&<details className="dilemma-reference"><summary>Выбрано на шаге «Действия»</summary><p>{references[node]}</p></details>}</>}
-   <textarea ref={el=>{refs.current[node]=el;}} id={field} name={field} aria-label={profileNodeName('DILEMMA',node)} aria-invalid={invalid} aria-describedby={active?field+'-question':own.length?'dilemma-review-panel':undefined} readOnly={!active} tabIndex={active?0:-1} disabled={disabled} value={fields[field]||''} maxLength={4000} spellCheck onChange={event=>{if(active&&!disabled){setEmpty(null);onChange(field,event.target.value);}}} onKeyDown={event=>{if(event.key==='Enter'&&!event.nativeEvent.isComposing&&active){event.preventDefault();confirm(node);}}}/>
+   {active&&(node==='D'||node==='Dp')&&references[node]&&<details className="dilemma-reference"><summary>Выбрано на шаге «Действия»</summary><p>{references[node]}</p></details>}
+   <textarea ref={el=>{refs.current[node]=el;}} id={field} name={field} aria-label={profileNodeName('DILEMMA',node)} aria-invalid={invalid} aria-describedby={own.length?'dilemma-review-panel':undefined} readOnly={!active} tabIndex={active?0:-1} disabled={disabled} value={fields[field]||''} maxLength={4000} spellCheck onChange={event=>{if(active&&!disabled){setEmpty(null);onChange(field,event.target.value);}}} onKeyDown={event=>{if(event.key==='Enter'&&!event.nativeEvent.isComposing&&active){event.preventDefault();confirm(node);}}}/>
    {active&&<div className="dilemma-confirm"><small>Enter — подтвердить ответ</small><button type="button" disabled={disabled} onClick={()=>confirm(node)}>{flow.editing?'Готово':'Далее →'}</button></div>}
    {empty===node&&<p className="dilemma-error" role="alert">Введите ответ, затем нажмите Enter.</p>}
    </div>

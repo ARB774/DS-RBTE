@@ -64,7 +64,17 @@ test('personal injection step contains only interface state, not a hardcoded met
  assert.ok(fields.every(field=>!/факты|исключения|условия|неизвестно/iu.test(field.label)));
 });
 test('personal decision compares accepted injections instead of asking for new variants',()=>{
- assert.deepEqual(definitionFor('decision','DILEMMA')!.fields.map(field=>field.key),['selected','finalInjection','reason','conditionB','ensureB','conditionC','ensureC']);
+ const fields=definitionFor('decision','DILEMMA')!.fields;
+ assert.deepEqual(fields.map(field=>field.key),['selected','finalInjection','conditionB','ensureB','conditionC','ensureC']);
+ assert.ok(fields.every(field=>!field.label.toLocaleLowerCase('ru').includes('почему выбрано')));
+});
+test('personal dilemma interface definitions contain structural labels rather than method questions',()=>{
+ for(const [step] of dilemmaSteps){
+  if(step==='details')continue;
+  const fields=definitionFor(step,'DILEMMA')?.fields||[];
+  assert.ok(fields.every(field=>!field.label.includes('?')),`${step} contains a question label`);
+  assert.ok(fields.every(field=>!/^(что|как|почему|какие|какой|какое|кто|где|когда|есть ли|в какой|по каким)\b/iu.test(field.label)),`${step} contains an interrogative label`);
+ }
 });
 test('personal action check asks only what is needed for the current state',()=>{
  const trial=definitionFor('trial','DILEMMA')!;
