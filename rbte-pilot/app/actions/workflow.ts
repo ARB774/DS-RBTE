@@ -4,7 +4,7 @@ import { and,eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { stepDrafts,users,reviewLimits } from '@/db/schema';
 import { requireUser } from '@/lib/session';
-import { ownedWorkflow,hashBasis,recordWorkflowRevision,contextOf } from '@/lib/workflow-store';
+import { ownedWorkflow,hashBasis,recordWorkflowRevision,recordDialogueMessage,contextOf } from '@/lib/workflow-store';
 import { definitionFor } from '@/lib/steps';
 import { checkStep, type WorkflowCheck } from '@/lib/workflow-check';
 import { evaluateWorkflow,fireDescriptionFields } from '@/lib/workflow-ai';
@@ -20,7 +20,6 @@ export async function reviewWorkflow(id:string,step:string,version:number|string
  const validVersion=details?z.string().datetime().safeParse(version).success:Number.isSafeInteger(version);
  if(!z.string().uuid().safeParse(id).success||!validVersion||consent!==true)return {error:'Подтвердите проверку сохранённых данных через OpenAI.'};
  try{
-  const config=reviewConfig();
   const job=await db.transaction(async tx=>{
    await tx.select({id:users.id}).from(users).where(eq(users.id,me.id)).for('update');
    const {situation,drafts}=await ownedWorkflow(tx,me.id,id);
@@ -36,11 +35,13 @@ export async function reviewWorkflow(id:string,step:string,version:number|string
    await tx.insert(reviewLimits).values({userId:me.id,day,count:count+1,lastAt:now}).onConflictDoUpdate({target:reviewLimits.userId,set:{day,count:count+1,lastAt:now}});
    return {situation,drafts,draft,basis:hashBasis(step,situation.profile,contextOf(situation),drafts)};
   });
+  const config=reviewConfig();
   if(details){
    const fields=Object.fromEntries(fireDescriptionFields.map(key=>[key,job.situation[key]??'']));
    const report=await evaluateWorkflow(step,job.situation,[{step,fields}],config);
    const {situation}=await ownedWorkflow(db,me.id,id);
    if(situation.updatedAt.toISOString()!==version)throw new Error('Записи изменились. Сохраните шаг и повторите проверку.');
+   await recordDialogueMessage(db,me.id,id,{step,role:'assistant',text:[report.note,...report.issues.flatMap(issue=>[issue.criterion,issue.observation,issue.question])].filter(Boolean).join('\n')||'Замечаний этой проверкой не выявлено.'});
    return {report};
   }
   const report=job.situation.profile==='DILEMMA'&&step==='cloud'?await evaluateDilemmaCloud(job.situation,job.drafts,config):await evaluateWorkflow(step,job.situation,job.drafts,config);
@@ -79,6 +80,8 @@ export async function reviewWorkflow(id:string,step:string,version:number|string
    errorName:error instanceof Error?error.name:'UnknownError',
    providerFailure:/^(OpenAI|Запрос к OpenAI)/.test(message)?message:undefined,
   }));
-  return {error:/^(Записи изменились|Достигнут лимит|Подождите \d+|ИИ-оценка ещё|Ситуация недоступна|Для проверки сократите|Поиск Pack-TOC через MCP|Методические источники через MCP|OpenAI|Запрос к OpenAI)/.test(message)?message:'Смысловая проверка не выполнена. Черновик сохранён; проверьте подключение и повторите позже.'};
+  const visibleMessage=/^(Записи изменились|Достигнут лимит|Подождите \d+|ИИ-оценка ещё|Ситуация недоступна|Для проверки сократите|Поиск Pack-TOC через MCP|Методические источники через MCP|OpenAI|Запрос к OpenAI)/.test(message)?message:'Смысловая проверка не выполнена. Черновик сохранён; проверьте подключение и повторите позже.';
+  await recordDialogueMessage(db,me.id,id,{step,role:'pilot',text:visibleMessage}).catch(()=>{});
+  return {error:visibleMessage};
  }
 }
