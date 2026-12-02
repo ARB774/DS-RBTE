@@ -6,6 +6,7 @@ import { readPinnedSource } from './pinned-source';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { dilemmaSteps } from '../lib/dilemma-route';
 
 test('bundled excerpts match the pinned repository documents without invented method text', async () => {
   const checked = new Set<string>();
@@ -45,6 +46,16 @@ test('personal dilemma receives its cloud pattern and mandatory assumption analy
   assert.deepEqual(evidence.map(source => source.id), ['TOCT.13', 'TOC.M.004']);
 });
 
+test('assistant documentation is available on every personal-dilemma route step', () => {
+  for (const [step] of dilemmaSteps) {
+    const ids = dilemmaAssistantEvidence(step).map(source => source.id);
+    assert.ok(ids.includes('DS-RBTE.ASSISTANT-SKILL'), step);
+    assert.ok(ids.includes('DS-RBTE.DILEMMA.ASSISTANT-SPEC'), step);
+    assert.ok(ids.includes('TOCT.13'), step);
+    assert.ok(ids.includes('TOC.M.004'), step);
+  }
+});
+
 test('current mentor documentation carries the previously accepted pilot corrections', () => {
   const fieldRules = valuePropositionEvidence('S2').map(source => source.text).join('\n');
   assert.match(fieldRules, /интернет-маркетинг/);
@@ -64,7 +75,7 @@ test('current mentor documentation carries the previously accepted pilot correct
     'WP-45/Общий навык помощников.md',
     'WP-45/ТЗ помощника по построению личной дилеммы.md',
   ];
-  const latestDocumentationCommit = execFileSync('git', ['log', '-1', '--format=%H', '--', ...canonical], { cwd: '..', encoding: 'utf8' }).trim();
+  const latestDocumentationCommit = execFileSync('git', ['log', '--no-merges', '-1', '--format=%H', '--', ...canonical], { cwd: '..', encoding: 'utf8' }).trim();
   assert.equal(mentorDocumentationVersion.dsRbte, latestDocumentationCommit);
 });
 
