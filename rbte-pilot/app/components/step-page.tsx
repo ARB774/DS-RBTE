@@ -8,7 +8,7 @@ import { and,eq,desc } from 'drizzle-orm';
 import { requireUser } from '@/lib/session';
 import { db } from '@/lib/db';
 import { situations,stepDrafts,revisions } from '@/db/schema';
-import { steps,stepOrder,definitionFor,seedDilemmaAssumptions,dilemmaInjectionRouteVersion } from '@/lib/steps';
+import { steps,stepOrder,definitionFor,seedDilemmaAssumptions,dilemmaInjectionRouteVersion,dilemmaAssumptionKey,splitDilemmaAssumptions } from '@/lib/steps';
 import { WorkflowForm } from './workflow-form';
 import { readInjections } from '@/lib/workflow-check';
 import { workflowBasisFresh,contextOf } from '@/lib/workflow-store';
@@ -28,7 +28,10 @@ export async function StepPage({id,step}:{id:string;step:string}) {
  const allHistory=await db.select().from(revisions).where(eq(revisions.situationId,id)).orderBy(desc(revisions.number));
  const negativeBranch=drafts.find(item=>item.step==='negative-branch');
  const assumptionFields=seedDilemmaAssumptions(assumptions?.fields||{},logic?.fields||{});
- const assumptionChoices=sit.profile==='DILEMMA'&&['assumption-check','decision'].includes(step)?(definitionFor('assumptions','DILEMMA')?.fields||[]).map(field=>({key:field.key,label:field.label,value:assumptionFields[field.key]||''})).filter(choice=>choice.value.trim()):undefined;
+ const assumptionChoices=sit.profile==='DILEMMA'&&['assumption-check','decision'].includes(step)?(definitionFor('assumptions','DILEMMA')?.fields||[]).flatMap(field=>{
+  const values=splitDilemmaAssumptions(assumptionFields[field.key]);
+  return values.map((value,index)=>({key:dilemmaAssumptionKey(field.key,index),linkKey:field.key,label:field.label+(values.length>1?` · ${index+1}`:''),value}));
+ }):undefined;
  const currentInjectionRoute=injectionDraft?.fields.routeVersion===dilemmaInjectionRouteVersion;
  const injections=readInjections(currentInjectionRoute?injectionDraft?.fields.injections:undefined);
  const initialFields=sit.profile==='DILEMMA'&&step==='assumptions'

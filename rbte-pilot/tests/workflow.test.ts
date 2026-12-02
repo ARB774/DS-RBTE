@@ -6,7 +6,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { eq } from 'drizzle-orm';
 import { checkCloud,cloudGroups,profileLinks,type Profile } from '../lib/cloud-method';
-import { definitionFor,dilemmaDecisionReviewVersion,isCurrentDecisionReviewVersion,parseStepFields,personalDecisionConditionLabel,readSelectedDecisionKeys,stepOrder } from '../lib/steps';
+import { definitionFor,dilemmaAssumptionKey,dilemmaAssumptionLinkKey,dilemmaDecisionReviewVersion,isCurrentDecisionReviewVersion,parseStepFields,personalDecisionConditionLabel,readSelectedDecisionKeys,splitDilemmaAssumptions,stepOrder } from '../lib/steps';
 import { allAssumptionInjectionsComplete,checkStep,basisData,readInjections } from '../lib/workflow-check';
 import { evaluateWorkflow } from '../lib/workflow-ai';
 import { contextOf,hashBasis,workflowBasisFresh } from '../lib/workflow-store';
@@ -20,6 +20,8 @@ const cloud={goal:'Устойчиво выполнять свою работу',
 const dilemmaDocs=async(step:string)=>dilemmaAssistantEvidence(step).map(source=>({...source,origin:'verified-cache' as const,fetchedAt:'2026-11-14',excerptSha256:createHash('sha256').update(source.text).digest('hex')}));
 test('personal dilemma forms one injection for every assumption before choosing',async()=>{
  const draftsAction=await readFile(new URL('../app/actions/drafts.ts',import.meta.url),'utf8');
+ const draftsLibrary=await readFile(new URL('../lib/drafts.ts',import.meta.url),'utf8');
+ const dilemmaHelpAction=await readFile(new URL('../app/actions/dilemma-help.ts',import.meta.url),'utf8');
  const workflowForm=await readFile(new URL('../app/components/workflow-form.tsx',import.meta.url),'utf8');
  const solutionDiagram=await readFile(new URL('../app/components/solution-diagram.tsx',import.meta.url),'utf8');
  const assistantSpecification=await readFile(new URL('../../WP-45/ТЗ помощника по построению личной дилеммы.md',import.meta.url),'utf8');
@@ -27,7 +29,22 @@ test('personal dilemma forms one injection for every assumption before choosing'
  assert.doesNotMatch(draftsAction,/step==='assumption-check'[\s\S]*return \{version:savedVersion,report:checkStep/);
  assert.doesNotMatch(workflowForm,/Дополнительно проверить смысл с ИИ/);
  assert.match(workflowForm,/assistantReviewRequired=conflictReviewRequired\|\|\(personal&&!personalAssumptions&&!personalTrial\)/);
- assert.match(workflowForm,/Исходные предположения сохранены без оспаривания/);
+ assert.doesNotMatch(workflowForm,/Исходные предположения сохранены без оспаривания/);
+ assert.match(workflowForm,/reviewDilemmaAssumption\(\{id,key,value,currentFields:fields\}\)/);
+ assert.match(workflowForm,/__assumptionReviews/);
+ assert.match(workflowForm,/Проверить и перейти →/);
+ assert.match(workflowForm,/Помощник задал один уточняющий вопрос/);
+ assert.match(workflowForm,/Принять формулировку и перейти →/);
+ assert.match(workflowForm,/Разделить, принять и перейти →/);
+ assert.match(workflowForm,/На одной связи может быть несколько посылок/);
+ assert.match(workflowForm,/function acceptCurrentAssumptionRevision\(\)[\s\S]*reviews\[key\]=value[\s\S]*setAssumptionCursor\(index\+1\)/);
+ assert.match(workflowForm,/Связь с помощником прервалась\. Текст остался в форме/);
+ assert.doesNotMatch(workflowForm,/Предложенная формулировка перенесена в поле\. Проверьте её ещё раз/);
+ assert.match(workflowForm,/personalAssumptions&&!allAssumptionsReviewed/);
+ assert.doesNotMatch(workflowForm,/setAssumptionCursor\(index=>Math\.min\(formFields\.length-1,index\+1\)\);setMessage\('Переходим к следующему предположению/);
+ assert.match(dilemmaHelpAction,/reviewDilemmaAssumptionFormulation/);
+ assert.match(dilemmaHelpAction,/definitionFor\('assumptions','DILEMMA'\)/);
+ assert.match(draftsLibrary,/step==='assumptions'&&!draftOnly&&!allDilemmaAssumptionsReviewed\(fields\)/);
  assert.match(workflowForm,/!personalCloud&&!personalAssumptions&&!personalAssumptionCheck&&!personalTrial&&currentReport/);
  assert.match(workflowForm,/assumptionChoices\.map\(\(choice,index\)=>/);
  assert.match(workflowForm,/<table className="w-full border-collapse">/);
@@ -119,6 +136,9 @@ test('invalid fields and option values are rejected; caller cannot forge check m
  assert.throws(()=>parseStepFields('logic',{ab:'incorrect'},'DILEMMA'));
  assert.throws(()=>parseStepFields('cloud',{goal:'x'.repeat(4001)},'DILEMMA'));
  assert.equal(parseStepFields('cloud',{...cloud,__basis:'forged'},'DILEMMA').__basis,undefined);
+ const reviewedAssumption=parseStepFields('assumptions',{ac:'Продавать можно только готовый продукт',__assumptionReviews:'{"ac":"Продавать можно только готовый продукт"}'},'DILEMMA');
+ assert.equal(reviewedAssumption.__assumptionReviews,'{"ac":"Продавать можно только готовый продукт"}');
+ assert.throws(()=>parseStepFields('assumptions',{ac:'Текст',__assumptionReviews:'{"unknown":"Текст"}'},'DILEMMA'),/отметки проверки предположений/);
  const issue={field:'actionA',criterion:'Формулировка D',observation:cloud.actionA,question:'Нужно ли уточнить формулировку?',sourceIds:['DS-RBTE.DILEMMA.ASSISTANT-SPEC']};
  const reviewReplies=upsertDilemmaReviewReply(undefined,issue,'Эпизод 18 ноября.');
  assert.equal(readDilemmaReviewReplies(parseStepFields('cloud',{...cloud,reviewReplies},'DILEMMA').reviewReplies)[0].reply,'Эпизод 18 ноября.');
@@ -126,8 +146,14 @@ test('invalid fields and option values are rejected; caller cannot forge check m
 });
 test('personal decision replaces B or C labels when their necessity assumption is challenged',async()=>{
  assert.deepEqual(readSelectedDecisionKeys('["ab"]'),['ab']);
+ assert.deepEqual(splitDilemmaAssumptions('ИИ ускоряет разработку\nИИ ускоряет тестирование'),['ИИ ускоряет разработку','ИИ ускоряет тестирование']);
+ assert.equal(dilemmaAssumptionKey('cd',0),'cd');
+ assert.equal(dilemmaAssumptionKey('cd',1),'cd__2');
+ assert.equal(dilemmaAssumptionLinkKey('ab__2'),'ab');
  assert.equal(personalDecisionConditionLabel('ensureB',['ab']),'Почему решение D* приводит к необходимому условию B*?');
+ assert.equal(personalDecisionConditionLabel('ensureB',['ab__2']),'Почему решение D* приводит к необходимому условию B*?');
  assert.equal(personalDecisionConditionLabel('ensureC',['ab']),'Почему решение D* приводит к необходимому условию C?');
+ assert.ok(checkStep('decision','DILEMMA',{selected:'["ab__2"]',finalInjection:'Новое решение',reason:'Меняет условие',ensureB:'D* приводит к B*',ensureC:'D* приводит к C'}).issues.some(issue=>issue.field==='conditionB'));
  let body:any;
  const report=await evaluateWorkflow('decision',{profile:'DILEMMA',signal:'эпизод'},[{step:'decision',fields:{selected:'["ab"]',finalInjection:'Новое решение',reason:'Меняет условие',conditionB:'Новое B*',ensureB:'D* приводит к B*',ensureC:'D* приводит к C'}}],{key:'fake',model:'fake'},(async(_url,init)=>{body=JSON.parse(String(init?.body));return new Response(JSON.stringify({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({issues:[],note:'Проверено по документации.'})}]}]}));}) as typeof fetch,dilemmaDocs);
  const input=JSON.parse(body.input);
@@ -140,10 +166,10 @@ test('personal decision replaces B or C labels when their necessity assumption i
  assert.equal(isCurrentDecisionReviewVersion('DS-RBTE old-commit'),false);
 });
 test('assumption step is complete only after every recorded assumption has an injection',()=>{
- const base={assumptionKeys:'["ab","db"]',selected:'ab',injections:'{}'};
+ const base={assumptionKeys:'["ab","cd","cd__2","db"]',selected:'ab',injections:'{}'};
  assert.equal(allAssumptionInjectionsComplete(base),false);
  assert.deepEqual(readInjections('{"ab":"Изолировать код"}'),{ab:'Изолировать код'});
- assert.equal(allAssumptionInjectionsComplete({...base,injections:'{"ab":"Изолировать код","db":"Передавать только обезличенный фрагмент"}'}),true);
+ assert.equal(allAssumptionInjectionsComplete({...base,injections:'{"ab":"Изолировать код","cd":"Ускорить разработку без ИИ","cd__2":"Ускорить тестирование без ИИ","db":"Передавать только обезличенный фрагмент"}'}),true);
 });
 test('semantic review sends only current/earlier content and validates field references',async()=>{
  let body:any;
