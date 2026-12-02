@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { answerDilemmaAssistantHelp } from '../lib/dilemma-assistant-help';
+import { answerDilemmaAssistantHelp,reviewDilemmaAssumptionFormulation } from '../lib/dilemma-assistant-help';
 
 const methodSource={
  id:'DS-RBTE.DILEMMA.ASSISTANT-SPEC',repo:'ARB774/DS-RBTE',commit:'a'.repeat(40),path:'WP-45/spec.md',sha256:'b'.repeat(64),range:'full',
@@ -42,6 +42,52 @@ test('assistant can review every saved belief without changing workflow state',a
  assert.deepEqual(result.sourceIds,[beliefSource.id]);
 });
 
+test('assumption navigation performs a formal TOC.M.004 formulation review',async()=>{
+ let body:any;
+ const result=await reviewDilemmaAssumptionFormulation({
+  key:'ac',label:'A–C · Исходное предположение',value:'Продавать можно только готовый продукт',
+  situation:input.situation,currentFields:{ac:'Продавать можно только готовый продукт'},workflowSteps:input.workflowSteps,
+ },{key:'fake',model:'fake',dilemmaModel:'gpt-5.6'},(async(_url,init)=>{
+  body=JSON.parse(String(init?.body));
+  return new Response(JSON.stringify({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({status:'question',message:'Что именно вы считаете готовым продуктом?',revision:null,split:[],sourceIds:[beliefSource.id]})}]}]}));
+ }) as typeof fetch,async()=>[methodSource as any,beliefSource as any]);
+ assert.match(body.instructions,/только одну формулировку/);
+ assert.match(body.instructions,/Не проверяй истинность/);
+ assert.match(body.instructions,/TOC\.M\.004 обязателен/);
+ assert.equal(result.status,'question');
+ assert.equal(result.message,'Что именно вы считаете готовым продуктом?');
+ assert.deepEqual(result.sourceIds,[beliefSource.id]);
+});
+
+test('compound assumption is split into separate atomic statements instead of being merged',async()=>{
+ let body:any;
+ const result=await reviewDilemmaAssumptionFormulation({
+  key:'cd',label:'C–D′ · Исходное предположение',value:'ИИ позволяет ускорить разработку; ИИ позволяет ускорить тестирование',
+  situation:input.situation,currentFields:{cd:'ИИ позволяет ускорить разработку; ИИ позволяет ускорить тестирование'},workflowSteps:input.workflowSteps,
+ },{key:'fake',model:'fake',dilemmaModel:'gpt-5.6'},(async(_url,init)=>{
+  body=JSON.parse(String(init?.body));
+  return new Response(JSON.stringify({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({status:'split',message:'Здесь две независимо проверяемые посылки.',revision:null,split:['ИИ позволяет ускорить разработку','ИИ позволяет ускорить тестирование'],sourceIds:[beliefSource.id]})}]}]}));
+ }) as typeof fetch,async()=>[methodSource as any,beliefSource as any]);
+ assert.match(body.instructions,/Атомарность относится к каждой отдельной посылке/);
+ assert.match(body.instructions,/не объединяй и не обобщай/);
+ assert.equal(result.status,'split');
+ assert.deepEqual(result.split,['ИИ позволяет ускорить разработку','ИИ позволяет ускорить тестирование']);
+});
+
+test('assumption formulation review refuses to run without TOC.M.004 evidence',async()=>{
+ await assert.rejects(()=>reviewDilemmaAssumptionFormulation({
+  key:'ac',label:'A–C · Исходное предположение',value:'Продавать можно только готовый продукт',
+  situation:input.situation,currentFields:{ac:'Продавать можно только готовый продукт'},workflowSteps:input.workflowSteps,
+ },{key:'fake',model:'fake'},(async()=>{throw new Error('transport must not run');}) as typeof fetch,async()=>[methodSource as any]),/TOC\.M\.004 unavailable/);
+});
+
+test('assumption formulation review distinguishes exhausted OpenAI credit',async()=>{
+ await assert.rejects(()=>reviewDilemmaAssumptionFormulation({
+  key:'ac',label:'A–C · Исходное предположение',value:'Продавать можно только готовый продукт',
+  situation:input.situation,currentFields:{ac:'Продавать можно только готовый продукт'},workflowSteps:input.workflowSteps,
+ },{key:'fake',model:'fake'},(async()=>new Response(JSON.stringify({error:{code:'credit_balance_exhausted'}}),{status:429,headers:{'Content-Type':'application/json'}})) as typeof fetch,async()=>[beliefSource as any]),/OPENAI_CREDIT_BALANCE_EXHAUSTED/);
+});
+
 test('assistant window rejects a source that was not read through MCP',async()=>{
  await assert.rejects(()=>answerDilemmaAssistantHelp(input,{key:'fake',model:'fake'},(async()=>new Response(JSON.stringify({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({answer:'Ответ',sourceIds:['INVENTED']})}]}]}))) as typeof fetch,async()=>[methodSource as any]));
 });
@@ -63,6 +109,7 @@ test('assistant window is an independent interface channel',async()=>{
  assert.doesNotMatch(action,/stepDrafts|persistDraft|recordWorkflowRevision|reviewLimits/);
  assert.match(action,/const \{situation,drafts\}=await ownedWorkflow/);
  assert.match(action,/workflowSteps=drafts/);
+ assert.match(action,/на подключённом аккаунте OpenAI API закончились средства/);
  assert.match(spec,/### 6\.8\. Справочный диалог с помощником/);
  assert.match(spec,/каждую непустую формулировку по `TOC\.M\.004`/);
  assert.match(spec,/не запускает и не завершает проверку шага/);
