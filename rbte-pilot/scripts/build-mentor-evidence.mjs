@@ -65,7 +65,7 @@ addFull('DS-RBTE.STATE', paths.state, ['*']);
 addFull('DS-RBTE.CLOUD-DISPLAY', paths.cloud, ['S5']);
 const dilemmaStages = [
   'DILEMMA.details', 'DILEMMA.actions', 'DILEMMA.cloud', 'DILEMMA.logic', 'DILEMMA.assumptions',
-  'DILEMMA.assumption-check', 'DILEMMA.decision', 'DILEMMA.trial',
+  'DILEMMA.assumption-check', 'DILEMMA.decision', 'DILEMMA.negative-branch', 'DILEMMA.trial',
   'DILEMMA.result',
 ];
 addFull('DS-RBTE.ASSISTANT-SKILL', paths.assistantSkill, dilemmaStages);
@@ -94,12 +94,14 @@ addSection('DS-RBTE.S11', tz, ['S11'], '### `S11`. Отчёт о разрабо�
 const packManifest = JSON.parse(readFileSync(join(app, 'lib/pack-toc-sources.json'), 'utf8'));
 const packStages = [
   ['TOCT.13', dilemmaStages],
+  ['TOCT.9', ['DILEMMA.negative-branch']],
+  ['TOC.WP.009', ['DILEMMA.negative-branch']],
   ['TOC.M.003', ['S5', 'S6.1', 'S6.2', 'S6.3']],
   ['TOC.M.004', ['S6.1', 'S6.2', 'S6.3', ...dilemmaStages]],
   ['TOCT.6', ['S6.1', 'S6.2', 'S6.3']],
   ['TOCT.7', ['S7', 'S8']],
   ['TOC.WP.003', ['S6.1', 'S6.2', 'S6.3']],
-  ['TOC.WP.006', ['S7', 'S8']],
+  ['TOC.WP.006', ['S7', 'S8', 'DILEMMA.negative-branch']],
   ['TOC.WP.004', ['S5']],
   ['TOC.DOC.040', ['S5']],
   ['TOC.D.008', ['S6.1', 'S6.2', 'S6.3']],

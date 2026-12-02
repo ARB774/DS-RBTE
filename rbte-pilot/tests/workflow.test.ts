@@ -311,7 +311,7 @@ test('negative branch retains one question when OpenAI returns multiple valid is
  const issue={field:'condition',criterion:'Условие',observation:'Не раскрыто',question:'Когда возникает риск?',sourceIds:['TOCT.9']};
  const report=await evaluateWorkflow('negative-branch',{profile:'LT_CLOUD',signal:'Срочная партия'},[],{key:'test-key',model:'test-model'},async(_url,init)=>{
   const {input}=JSON.parse(String(init?.body));
-  assert.deepEqual(JSON.parse(input).evidence.map((item:{id:string})=>item.id),['TOCT.9','TOC.WP.006']);
+  assert.deepEqual(JSON.parse(input).evidence.map((item:{id:string})=>item.id),['TOCT.9','TOC.WP.009','TOC.WP.006']);
   return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({
    note:'Уточните цепочку.',
    issues:[issue,{...issue,field:'protection'}],

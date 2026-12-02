@@ -10,7 +10,9 @@ import { getTocEvidence } from '../lib/pack-toc-reader';
 import { evaluateWorkflow } from '../lib/workflow-ai';
 const cloud={goal:'Выполнять обязательства перед клиентами',needA:'Сохранять согласованные сроки',needB:'Поддерживать качество продукции',actionA:'Передаём заказ сегодня',actionB:'Проверяем каждую деталь до передачи'};
 test('pinned Pack-TOC sources are complete and match their recorded SHA256',async()=>{
- assert.equal(TOC_COMMIT,'6c7170e107eb1d8d704932078fc945200c39923b');
+ assert.equal(TOC_COMMIT,'50308e351d59b4f6c47a0004eda4a622bd06d35e');
+ assert.ok(!tocSources['TOC.M.006']&&!tocSources['TOC.M.008']&&!tocSources['TOC.M.009']&&!tocSources['TOC.M.011']);
+ assert.ok(tocSources['TOCT.9']&&tocSources['TOC.WP.009']);
  for(const source of Object.values(tocSources)){
   const text=(await readFile(new URL('../knowledge/pack-toc/'+source.path,import.meta.url),'utf8')).replace(/\r\n?/g,'\n');
   assert.equal(createHash('sha256').update(text).digest('hex'),source.sha256,source.id);
@@ -59,7 +61,7 @@ test('assumption focus does not impose all links or a fixed number of beliefs',(
 });
 test('runtime retrieval reads authenticated-source snapshots instead of a repository placeholder',async()=>{
  const records=await getTocEvidence('IMMUNITY','cloud');
- assert.ok(records.some(r=>r.id==='TOCT.16'&&r.excerpt.includes('желаемое действие')));
+ assert.ok(records.some(r=>r.id==='TOCT.16'&&r.excerpt.includes('желаемое решение')));
  assert.ok(records.every(r=>r.excerpt.length>0));
 });
 test('AI receives pinned source excerpts and rejects invented source references',async()=>{

@@ -46,14 +46,21 @@ test('personal dilemma reads its assistant documentation through the same verifi
   const previous = process.env.MENTOR_KNOWLEDGE_CACHE;
   process.env.MENTOR_KNOWLEDGE_CACHE = cache;
   try {
-    for (const source of dilemmaAssistantEvidence('cloud')) {
+    const cachedSources = new Map(
+      ['cloud', 'details', 'negative-branch']
+        .flatMap(step => dilemmaAssistantEvidence(step))
+        .map(source => [source.sha256, source]),
+    );
+    for (const source of cachedSources.values()) {
       const text = await readPinnedSource(source);
       await writeFile(join(cache, source.sha256 + '.json'), JSON.stringify({ text, fetchedAt: '2026-11-14', origin: 'github' }));
     }
     const sources = await retrieveDilemmaAssistantMethods('cloud');
     const detailsSources = await retrieveDilemmaAssistantMethods('details');
+    const negativeBranchSources = await retrieveDilemmaAssistantMethods('negative-branch');
     assert.deepEqual(sources.map(source => source.id).sort(), ['DS-RBTE.ASSISTANT-SKILL', 'DS-RBTE.DILEMMA.ASSISTANT-SPEC', 'TOC.M.004', 'TOCT.13']);
     assert.deepEqual(detailsSources.map(source => source.id).sort(), ['DS-RBTE.ASSISTANT-SKILL', 'DS-RBTE.DILEMMA.ASSISTANT-SPEC', 'TOC.M.004', 'TOCT.13']);
+    assert.deepEqual(negativeBranchSources.map(source => source.id).sort(), ['DS-RBTE.ASSISTANT-SKILL', 'DS-RBTE.DILEMMA.ASSISTANT-SPEC', 'TOC.M.004', 'TOC.WP.006', 'TOC.WP.009', 'TOCT.13', 'TOCT.9']);
     assert.ok(sources.some(s => s.id === 'TOC.M.004' && s.text.includes('исходн')));
     assert.ok(sources.some(s => s.id === 'DS-RBTE.ASSISTANT-SKILL' && s.text.includes('помощник')));
     assert.ok(sources.some(s => s.id === 'DS-RBTE.DILEMMA.ASSISTANT-SPEC' && /Для каждого принятого участником предположения активная роль помогает\s+сформулировать инъекцию `D\*`/.test(s.text)));
