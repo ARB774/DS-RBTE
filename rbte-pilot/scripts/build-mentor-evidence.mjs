@@ -23,8 +23,10 @@ function git(args) {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }).trimEnd();
 }
 
-// Code-only commits do not change the documentation revision.
-const revision = git(['log', '-1', '--format=%H', '--', ...canonicalPaths]);
+// Code-only commits and GitHub's synthetic pull-request merge commits do not
+// change the canonical documentation revision. The bundle records the commit
+// that actually edited a canonical document, not the merge wrapper around it.
+const revision = git(['log', '--no-merges', '-1', '--format=%H', '--', ...canonicalPaths]);
 if (!/^[a-f0-9]{40}$/.test(revision)) throw new Error('Cannot resolve canonical mentor documentation revision');
 
 function sourceAtRevision(path) {
