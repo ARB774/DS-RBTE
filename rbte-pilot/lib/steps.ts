@@ -12,7 +12,7 @@ export function readSelectedDecisionKeys(value:string|undefined){
 }
 export function personalDecisionConditionLabel(field:'ensureB'|'ensureC',selectedKeys:string[]){
  const isB=field==='ensureB',replaced=selectedKeys.some(key=>dilemmaAssumptionLinkKey(key)===(isB?'ab':'ac')),condition=isB?'B':'C';
- return `Почему решение D* приводит к необходимому условию ${condition}${replaced?'*':''}?`;
+ return `Обоснование связи D* → ${condition}${replaced?'*':''}`;
 }
 const legacySteps: Record<string, StepDefinition> = {
  explore: { title: '4.2 · Исследование', fields: [
@@ -120,31 +120,37 @@ export function definitionFor(step:string,profile:string):StepDefinition|undefin
  const p=profile as Profile;
  const sourceFields=step==='assumptions'&&profile==='DILEMMA'
   ?logicLinkKeys.map(key=>text(key,dilemmaAssumptionLabels[key]))
-  :step==='assumption-check'&&profile==='DILEMMA'
+   :step==='assumption-check'&&profile==='DILEMMA'
    ?[
     {...text('injections','Принятые решения для предположений'),required:false},
     {...text('assumptionKeys','Список предположений в работе'),required:false},
    {...text('routeVersion','Версия маршрута работы с предположениями'),required:false},
    ]
+   :step==='negative-branch'&&profile==='DILEMMA'
+    ?[
+     text('condition','Условие возникновения риска'),
+     text('mechanism','Механизм возникновения последствия'),
+     text('harm','Нежелательное последствие'),
+     text('protection','Защитное изменение решения'),
+    ]
    :step==='trial'&&profile==='DILEMMA'
     ?[
-     choice('stage','Что сейчас происходит с выбранным решением D*?',['Не выбрано','Действие уже выполнено','Готовлю ближайшее выполнение','Сначала нужно изменить условия']),
-     text('situationAction','В какой ближайшей реальной ситуации и что именно вы сделаете?'),
-     text('expectation','По каким наблюдениям вы поймёте, подтверждается прежнее основание или выбранное решение D*?'),
-     choice('riskLevel','Есть ли в этом действии существенный риск?',['Не выбрано','Существенного риска не вижу','Есть ограниченный риск']),
-     {...text('riskBoundary','Какой риск допустим и при каком наблюдаемом признаке действие нужно остановить?'),required:false},
-     {...text('conditionChange','Какое условие необходимо изменить до выполнения D*?'),required:false},
+     choice('stage','Состояние решения D*',['Не выбрано','Действие уже выполнено','Готовлю ближайшее выполнение','Сначала нужно изменить условия']),
+     text('situationAction','Ближайшая реальная ситуация и действие'),
+     text('expectation','Ожидаемые наблюдения'),
+     choice('riskLevel','Уровень риска',['Не выбрано','Существенного риска не вижу','Есть ограниченный риск']),
+     {...text('riskBoundary','Допустимый риск и условие остановки'),required:false},
+     {...text('conditionChange','Условие до выполнения D*'),required:false},
    ]
    :step==='result'&&profile==='DILEMMA'
     ?[
-     text('outcome','Что произошло после применения D*?'),
-     choice('next','Что вы решили делать дальше?',['Не выбрано','Продолжать применять D*','Изменить D*','Вернуться к выбору решения','Нужны дополнительные наблюдения']),
+     text('outcome','Результат применения D*'),
+     choice('next','Следующее решение',['Не выбрано','Продолжать применять D*','Изменить D*','Вернуться к выбору решения','Нужны дополнительные наблюдения']),
     ]
    :step==='decision'&&profile==='DILEMMA'
     ?[
      text('selected','Выбранные решения-кандидаты'),
      text('finalInjection','Выбранное решение или комбинация решений'),
-     text('reason','Почему выбрано это решение или сочетание?'),
      {...text('conditionB','Новое необходимое условие B*'),required:false},
      text('ensureB',personalDecisionConditionLabel('ensureB',[])),
      {...text('conditionC','Новое необходимое условие C*'),required:false},
