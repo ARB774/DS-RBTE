@@ -7,7 +7,7 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { eq } from 'drizzle-orm';
 import { checkCloud,cloudGroups,profileLinks,type Profile } from '../lib/cloud-method';
 import { definitionFor,dilemmaAssumptionKey,dilemmaAssumptionLinkKey,dilemmaDecisionReviewVersion,isCurrentDecisionReviewVersion,parseStepFields,personalDecisionConditionLabel,readSelectedDecisionKeys,splitDilemmaAssumptions,stepOrder } from '../lib/steps';
-import { allAssumptionInjectionsComplete,checkStep,basisData,readInjections } from '../lib/workflow-check';
+import { allAssumptionInjectionsComplete,checkStep,basisData,normalizeAssumptionInjectionFields,readInjections } from '../lib/workflow-check';
 import { evaluateWorkflow } from '../lib/workflow-ai';
 import { contextOf,hashBasis,workflowBasisFresh } from '../lib/workflow-store';
 import { persistDraft } from '../lib/drafts';
@@ -36,7 +36,7 @@ test('personal dilemma forms one injection for every assumption before choosing'
  assert.match(workflowForm,/Помощник задал один уточняющий вопрос/);
  assert.match(workflowForm,/Принять формулировку и перейти →/);
  assert.match(workflowForm,/Разделить, принять и перейти →/);
- assert.match(workflowForm,/На одной связи может быть несколько посылок/);
+ assert.doesNotMatch(workflowForm,/На одной связи может быть несколько посылок/);
  assert.match(workflowForm,/function acceptCurrentAssumptionRevision\(\)[\s\S]*reviews\[key\]=value[\s\S]*setAssumptionCursor\(index\+1\)/);
  assert.match(workflowForm,/Связь с помощником прервалась\. Текст остался в форме/);
  assert.doesNotMatch(workflowForm,/Предложенная формулировка перенесена в поле\. Проверьте её ещё раз/);
@@ -48,13 +48,14 @@ test('personal dilemma forms one injection for every assumption before choosing'
  assert.match(workflowForm,/!personalCloud&&!personalAssumptions&&!personalAssumptionCheck&&!personalTrial&&currentReport/);
  assert.match(workflowForm,/assumptionChoices\.map\(\(choice,index\)=>/);
  assert.match(workflowForm,/<table className="w-full border-collapse">/);
- assert.match(workflowForm,/Исходное убеждение<\/th><th[\s\S]*Инъекция, опровергающая убеждение/);
+ assert.match(workflowForm,/Исходное убеждение<\/th><th[\s\S]*Инъекция<\/th>/);
  assert.match(workflowForm,/textarea id=\{'injection-'\+choice\.key\}/);
  assert.match(workflowForm,/changeInjection\(choice\.key,event\.target\.value\)/);
  assert.match(workflowForm,/allAssumptionInjectionsComplete/);
  assert.doesNotMatch(workflowForm,/Помощник предлагает решение-кандидат/);
  assert.doesNotMatch(workflowForm,/Принимаю эту формулировку как решение-кандидат/);
- assert.match(workflowForm,/Выберите одно лучшее решение или несколько решений для комбинации/);
+ assert.doesNotMatch(workflowForm,/Выберите одно лучшее решение или несколько решений для комбинации/);
+ assert.doesNotMatch(workflowForm,/Помощь по этому шагу/);
  assert.match(workflowForm,/Сохранить черновик/);
  assert.match(assistantSpecification,/Для каждого принятого участником предположения активная роль помогает\s+сформулировать инъекцию `D\*`/);
  assert.match(assistantSpecification,/Вопросы о подтверждающих\s+фактах, контрпримерах и готовности поставить убеждение\s+под сомнение на этом этапе запрещены/);
@@ -150,17 +151,17 @@ test('personal decision replaces B or C labels when their necessity assumption i
  assert.equal(dilemmaAssumptionKey('cd',0),'cd');
  assert.equal(dilemmaAssumptionKey('cd',1),'cd__2');
  assert.equal(dilemmaAssumptionLinkKey('ab__2'),'ab');
- assert.equal(personalDecisionConditionLabel('ensureB',['ab']),'Почему решение D* приводит к необходимому условию B*?');
- assert.equal(personalDecisionConditionLabel('ensureB',['ab__2']),'Почему решение D* приводит к необходимому условию B*?');
- assert.equal(personalDecisionConditionLabel('ensureC',['ab']),'Почему решение D* приводит к необходимому условию C?');
+ assert.equal(personalDecisionConditionLabel('ensureB',['ab']),'Обоснование связи D* → B*');
+ assert.equal(personalDecisionConditionLabel('ensureB',['ab__2']),'Обоснование связи D* → B*');
+ assert.equal(personalDecisionConditionLabel('ensureC',['ab']),'Обоснование связи D* → C');
  assert.ok(checkStep('decision','DILEMMA',{selected:'["ab__2"]',finalInjection:'Новое решение',reason:'Меняет условие',ensureB:'D* приводит к B*',ensureC:'D* приводит к C'}).issues.some(issue=>issue.field==='conditionB'));
  let body:any;
  const report=await evaluateWorkflow('decision',{profile:'DILEMMA',signal:'эпизод'},[{step:'decision',fields:{selected:'["ab"]',finalInjection:'Новое решение',reason:'Меняет условие',conditionB:'Новое B*',ensureB:'D* приводит к B*',ensureC:'D* приводит к C'}}],{key:'fake',model:'fake'},(async(_url,init)=>{body=JSON.parse(String(init?.body));return new Response(JSON.stringify({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({issues:[],note:'Проверено по документации.'})}]}]}));}) as typeof fetch,dilemmaDocs);
  const input=JSON.parse(body.input);
  assert.equal(input.definition.fields.find((field:any)=>field.key==='conditionB').label,'Новое необходимое условие B*');
  assert.equal(input.definition.fields.find((field:any)=>field.key==='conditionC'),undefined);
- assert.equal(input.definition.fields.find((field:any)=>field.key==='ensureB').label,'Почему решение D* приводит к необходимому условию B*?');
- assert.equal(input.definition.fields.find((field:any)=>field.key==='ensureC').label,'Почему решение D* приводит к необходимому условию C?');
+ assert.equal(input.definition.fields.find((field:any)=>field.key==='ensureB').label,'Обоснование связи D* → B*');
+ assert.equal(input.definition.fields.find((field:any)=>field.key==='ensureC').label,'Обоснование связи D* → C');
  assert.equal(report.method?.version.endsWith(' / '+dilemmaDecisionReviewVersion),true);
  assert.equal(isCurrentDecisionReviewVersion(report.method?.version),true);
  assert.equal(isCurrentDecisionReviewVersion('DS-RBTE old-commit'),false);
@@ -170,6 +171,16 @@ test('assumption step is complete only after every recorded assumption has an in
  assert.equal(allAssumptionInjectionsComplete(base),false);
  assert.deepEqual(readInjections('{"ab":"Изолировать код"}'),{ab:'Изолировать код'});
  assert.equal(allAssumptionInjectionsComplete({...base,injections:'{"ab":"Изолировать код","cd":"Ускорить разработку без ИИ","cd__2":"Ускорить тестирование без ИИ","db":"Передавать только обезличенный фрагмент"}'}),true);
+});
+test('visible assumptions replace stale hidden keys before injection review',()=>{
+ const normalized=normalizeAssumptionInjectionFields({
+  assumptionKeys:'["ab","removed"]',
+  injections:'{"ab":"Solution A","cd":"Solution C","removed":"Obsolete solution"}',
+ },['ab','cd']);
+ assert.equal(normalized.assumptionKeys,'["ab","cd"]');
+ assert.deepEqual(readInjections(normalized.injections),{ab:'Solution A',cd:'Solution C'});
+ assert.equal(allAssumptionInjectionsComplete(normalized),true);
+ assert.deepEqual(checkStep('assumption-check','DILEMMA',normalized).issues,[]);
 });
 test('semantic review sends only current/earlier content and validates field references',async()=>{
  let body:any;
