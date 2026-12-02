@@ -26,7 +26,7 @@ export default async function Summary({params}:{params:Promise<{id:string}>}){
  const report=agentReportsEnabled?await readAgentReport(situation.id):null;
  return <div className="container-x py-10 max-w-4xl"><Link href="/dashboard">← Мои ситуации</Link>
   <h1 className="text-2xl font-bold my-4">{situation.title}</h1>
-  <div className="my-4"><a className="btn btn-primary" href={'/situations/'+id+'/summary/word'} download>Скачать отчёт Word</a></div>
+  <div className="my-4 flex flex-wrap gap-3"><a className="btn btn-primary" href={'/situations/'+id+'/summary/word'} download>Скачать отчёт Word</a><a className="btn btn-primary" href={'/situations/'+id+'/summary/dialogue'} download>Скачать протокол диалога</a></div>
   {agentReportsEnabled&&<section aria-labelledby="agent-report-title" className="card p-4 my-4">
    <h2 id="agent-report-title" className="font-bold">Отчёт агента</h2>
    {report!==null&&<a className="btn btn-primary" href={'/situations/'+id+'/summary/agent-report'} download>Скачать отчёт агента WORD</a>}

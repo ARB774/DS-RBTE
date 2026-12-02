@@ -1,8 +1,9 @@
 'use server';
 import { z } from 'zod';
+import { randomUUID } from 'node:crypto';
 import { db } from '@/lib/db';
 import { requireUser } from '@/lib/session';
-import { ownedWorkflow } from '@/lib/workflow-store';
+import { ownedWorkflow,recordDialogueMessage } from '@/lib/workflow-store';
 import { definitionFor } from '@/lib/steps';
 import { dilemmaTitle } from '@/lib/dilemma-route';
 import { reviewConfig } from '@/lib/review-openai';
@@ -23,12 +24,16 @@ const assumptionRequest=z.object({
 export async function reviewDilemmaAssumption(input:unknown):Promise<{review?:AssumptionFormulationReview;error?:string}>{
  const parsed=assumptionRequest.safeParse(input);if(!parsed.success)return {error:'Запишите предположение перед проверкой.'};
  const me=await requireUser();
+ const requestId=randomUUID();
+ let recorded=false;
  try{
   const {situation,drafts}=await ownedWorkflow(db,me.id,parsed.data.id);
   if(situation.profile!=='DILEMMA')throw new Error('Assumption review unavailable');
   const definition=definitionFor('assumptions','DILEMMA');
   const field=definition?.fields.find(candidate=>candidate.key===parsed.data.key);
   if(!definition||!field)throw new Error('Unknown assumption');
+  await recordDialogueMessage(db,me.id,parsed.data.id,{step:'assumptions',role:'learner',requestId,text:field.label+'\n'+parsed.data.value});
+  recorded=true;
   let remainingContext=60000;
   function publicFields(values:Record<string,string>){
    const entries:[string,string][]=[];
@@ -49,21 +54,30 @@ export async function reviewDilemmaAssumption(input:unknown):Promise<{review?:As
    situation:{signal:situation.signal||'',task:situation.task||'',desiredChange:situation.desiredChange||''},
    currentFields,workflowSteps,
   },reviewConfig());
+ await recordDialogueMessage(db,me.id,parsed.data.id,{step:'assumptions',role:'assistant',requestId,text:[review.message,review.revision,...review.split].filter(Boolean).join('\n')});
  return {review};
  }catch(error){
   const reason=error instanceof Error?error.message:'Unknown error';
   console.error('dilemma-assumption-review-failed',reason);
-  if(reason==='OPENAI_CREDIT_BALANCE_EXHAUSTED')return {error:'Проверка недоступна: на подключённом аккаунте OpenAI API закончились средства. Пополните баланс или укажите другой API-ключ; текст сохранён в форме.'};
-  return {error:'Помощник сейчас не смог проверить предположение. Текст сохранён в форме; повторите позже.'};
+  const message=reason==='OPENAI_CREDIT_BALANCE_EXHAUSTED'
+   ?'Проверка недоступна: на подключённом аккаунте OpenAI API закончились средства. Пополните баланс или укажите другой API-ключ; текст сохранён в форме.'
+   :'Помощник сейчас не смог проверить предположение. Текст сохранён в форме; повторите позже.';
+  if(recorded)await recordDialogueMessage(db,me.id,parsed.data.id,{step:'assumptions',role:'pilot',requestId,text:message}).catch(()=>{});
+  return {error:message};
  }
 }
 
 export async function askDilemmaAssistantHelp(input:unknown):Promise<{answer?:string;sourceIds?:string[];error?:string}>{
  const parsed=request.safeParse(input);if(!parsed.success)return {error:'Введите вопрос помощнику.'};
  const me=await requireUser();
+ const requestId=randomUUID();
+ const {id,step,question}=parsed.data;
+ let recorded=false;
  try{
   const {situation,drafts}=await ownedWorkflow(db,me.id,parsed.data.id);
   if(situation.profile!=='DILEMMA'||(parsed.data.step!=='details'&&!definitionFor(parsed.data.step,'DILEMMA')))throw new Error('Assistant help unavailable');
+  await recordDialogueMessage(db,me.id,id,{step,role:'learner',requestId,text:question});
+  recorded=true;
   let remainingContext=60000;
   function publicFields(step:string,values:Record<string,string>){
    const entries:[string,string][]=[];
@@ -85,9 +99,12 @@ export async function askDilemmaAssistantHelp(input:unknown):Promise<{answer?:st
    situation:{signal:situation.signal||'',task:situation.task||'',desiredChange:situation.desiredChange||''},
    currentFields:fields,workflowSteps,currentIssue:parsed.data.currentIssue,
   },reviewConfig());
+  await recordDialogueMessage(db,me.id,id,{step,role:'assistant',requestId,text:answer.answer});
   return answer;
  }catch(error){
   console.error('dilemma-assistant-help-failed',error instanceof Error?error.message:'Unknown error');
-  return {error:'Помощник сейчас не смог ответить. Ваши записи и состояние шага не изменены; повторите позже.'};
+  const message='Помощник сейчас не смог ответить. Ваши записи и состояние шага не изменены; повторите позже.';
+  if(recorded)await recordDialogueMessage(db,me.id,id,{step,role:'pilot',requestId,text:message}).catch(()=>{});
+  return {error:message};
  }
 }
