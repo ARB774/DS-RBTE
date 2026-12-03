@@ -236,13 +236,21 @@ export function WorkflowForm({id,step,profile,definition,initial,initialVersion,
  {showSolution?<SolutionDiagram goal={cloud.goal||''} conditionB={bChanged?solutionFields.conditionB||'':cloud.needA||''} conditionC={cChanged?solutionFields.conditionC||'':cloud.needB||''} solution={solutionFields.finalInjection||''} reasonB={solutionFields.ensureB||''} reasonC={solutionFields.ensureC||''} bChanged={bChanged} cChanged={cChanged}/>:personalCloud?<DilemmaCloud fields={fields} onChange={change} onReply={replyToIssue} onApplyRevision={applyIssueRevision} onProgress={progress} onComplete={setSequenceComplete} disabled={pending} reviewPending={pending} attempt={attempt} references={actionChoices} reviewReplies={fields.reviewReplies} reviewNote={report?.note} issues={submitted&&!reviewFailed&&report?report.issues:undefined}/>:personalActions?<ActionsTable value={fields.actionRows||''} onChange={v=>change('actionRows',v)} disabled={pending}/>:<CloudDiagram issues={personalCloud&&(!outdated||report?.mode==='local')?report?.issues:undefined} onSequenceComplete={setSequenceComplete} sequential={personalCloud} profile={profile} fields={diagramFields} onChange={isCloud?change:undefined} disabled={pending} active={active} onSelect={node=>{setActive([node]);if(!isCloud)document.getElementById(nodeFields[node])?.focus();}}/>}
  {!personalActions&&!isCloud&&cloud.goal===undefined&&<p className="workflow-warning">Исходная туча ещё не сохранена. <Link href={'/situations/'+id+'/cloud'}>Перейти к построению</Link></p>}
  {negativeBranch&&<section className="card p-4" aria-label="Причинная схема негативной ветви">
-  <ol className="grid gap-2 text-center max-w-2xl mx-auto">
-   <li className="border rounded p-2"><strong>Нежелательное последствие</strong><p>{fields.harm||'Не заполнено'}</p></li>
-   <li aria-hidden="true">↑</li>
-   <li className="border rounded p-2"><strong>Промежуточное следствие</strong><p>{fields.mechanism||'Не заполнено'}</p></li>
-   <li aria-hidden="true">↑</li>
-   <li className="border rounded p-2"><strong>Выбранное решение</strong><p>{selectedSolution||'Сначала выберите решение.'}</p><p className="text-sm">Условие: {fields.condition||'пока не указано'}</p></li>
-  </ol>{fields.protection&&<p className="mt-3"><strong>Защитное изменение</strong> · {fields.protection}</p>}
+  <div className="grid gap-3 text-center max-w-5xl mx-auto">
+   <article className="border rounded p-3 max-w-2xl w-full mx-auto"><strong>Нежелательное последствие</strong><p>{fields.harm||'Не заполнено'}</p></article>
+   <div aria-hidden="true">↑</div>
+   <div className="grid items-center gap-3 md:grid-cols-[minmax(0,2fr)_auto_minmax(0,1fr)]">
+    <article className="border rounded p-3"><strong>Промежуточное следствие</strong><p>{fields.mechanism||'Не заполнено'}</p></article>
+    <div className="text-3xl font-bold text-slate-500" aria-label="Вспомогательная инъекция нейтрализует промежуточное следствие"><span className="hidden md:inline">←</span><span className="md:hidden">↑</span></div>
+    <aside className="border-2 border-sky-300 bg-sky-50 rounded p-3 text-left"><strong>Вспомогательная инъекция</strong><p>{fields.protection||'Не заполнено'}</p></aside>
+   </div>
+   <div aria-hidden="true">↑</div>
+   <div className="grid items-stretch gap-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+    <article className="border rounded p-3"><strong>Условие возникновения ветви</strong><p>{fields.condition||'Не заполнено'}</p></article>
+    <div className="flex items-center justify-center" aria-label="Логическое И причин негативной ветви"><span className="inline-flex h-10 w-10 items-center justify-center rounded-full border-2 border-slate-500 bg-white font-bold">И</span></div>
+    <article className="border rounded p-3"><strong>Основная инъекция · выбранное решение</strong><p>{selectedSolution||'Сначала выберите решение.'}</p></article>
+   </div>
+  </div>
  </section>}
  {step==='decision'&&!personalDecision&&fields.choice!=='Отказ от выбора'&&<aside className="card p-4" style={{borderRadius:0}}><strong>Предлагаемая инъекция D*</strong><p className="whitespace-pre-wrap">{fields[fields.choice==='Вариант 2'?'optionB':fields.choice==='Дополнительный вариант'?'optionC':'optionA']||'Опишите вариант решения ниже.'}</p></aside>}
  {personalLogic&&!activeLogicIssue&&!activeLogicKey&&<section className="card p-6"><strong>Ответы по всем семи связям заполнены.</strong></section>}
@@ -259,7 +267,7 @@ export function WorkflowForm({id,step,profile,definition,initial,initialVersion,
   return <div className="field" key={field.key}>
    <label htmlFor={field.key}>{prompt}{conflictDecision&&field.required&&(fields.choice!=='Отказ от выбора'||['choice','risks'].includes(field.key))&&<span className="ml-2 text-xs text-slate-600">Обязательно</span>}</label>
    {link&&<p className="text-sm text-slate-600 mb-2">{(link.from==='Dp'?'D′':link.from)+': '+(cloud[nodeFields[link.from]]||'…')} · {(link.to==='Dp'?'D′':link.to)+': '+(cloud[nodeFields[link.to]]||'…')}</p>}
-   {issue&&!conflictDecision&&<div style={personal?{color:'#b91c1c'}:undefined} className="text-sm text-amber-800 my-3" id={field.key+'-issue'}><p>{issue.question}</p><p className="font-semibold mt-2">{field.options?'Выберите ответ в поле ниже.':'Введите уточнённый ответ в большое поле ниже.'}</p></div>}
+   {issue&&!conflictDecision&&<div style={personal?{color:'#b91c1c'}:undefined} className="text-sm text-amber-800 my-3 space-y-2" id={field.key+'-issue'}><p>{issue.question}</p>{negativeBranch&&issue.proposedValue&&fields[field.key]?.trim()&&<aside className="border border-amber-300 bg-amber-50 p-3 text-slate-900"><strong>Предложение помощника</strong><p className="mt-2 whitespace-pre-wrap">{issue.proposedValue}</p><button type="button" className="btn btn-ghost mt-3" onClick={()=>{change(field.key,issue.proposedValue!);setMessage('Предложение помощника принято. Сохраните шаг для повторной проверки.');}}>Принять предложение</button></aside>}<p className="font-semibold mt-2">{negativeBranch&&issue.proposedValue&&fields[field.key]?.trim()?'Примите предложение или отредактируйте ответ своими словами.':field.options?'Выберите ответ в поле ниже.':'Введите уточнённый ответ в большое поле ниже.'}</p></div>}
    {field.options?<select id={field.key} name={field.key} value={fields[field.key]??field.options[0]} onChange={e=>change(field.key,e.target.value)} onFocus={()=>link&&setActive([link.from,link.to])}>{field.options.map(v=><option key={v}>{v}</option>)}</select>:<textarea id={field.key} name={field.key} rows={3} maxLength={4000} value={fields[field.key]||''} aria-invalid={Boolean(issue)} aria-describedby={issue&&!conflictDecision?field.key+'-issue':undefined} onChange={e=>change(field.key,e.target.value)} onFocus={()=>setActive(node?[node]:link?[link.from,link.to]:[])}/>}
   </div>;
  })}

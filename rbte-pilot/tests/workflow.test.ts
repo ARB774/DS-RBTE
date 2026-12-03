@@ -54,6 +54,16 @@ test('personal dilemma forms one injection for every assumption before choosing'
  assert.match(workflowForm,/allAssumptionInjectionsComplete/);
  assert.doesNotMatch(workflowForm,/Помощник предлагает решение-кандидат/);
  assert.doesNotMatch(workflowForm,/Принимаю эту формулировку как решение-кандидат/);
+ assert.match(workflowForm,/Предложение помощника/);
+ assert.match(workflowForm,/Принять предложение/);
+ assert.match(workflowForm,/Основная инъекция · выбранное решение/);
+ assert.match(workflowForm,/Вспомогательная инъекция/);
+ assert.match(workflowForm,/Условие возникновения ветви/);
+ assert.match(workflowForm,/aria-label="Логическое И причин негативной ветви"/);
+ assert.match(workflowForm,/aria-label="Вспомогательная инъекция нейтрализует промежуточное следствие"/);
+ assert.doesNotMatch(workflowForm,/Дополнительная инъекция · защитное изменение/);
+ assert.doesNotMatch(workflowForm,/<strong>Защитное изменение<\/strong> · \{fields\.protection\}/);
+ assert.doesNotMatch(workflowForm,/Условие: \{fields\.condition/);
  assert.doesNotMatch(workflowForm,/Выберите одно лучшее решение или несколько решений для комбинации/);
  assert.doesNotMatch(workflowForm,/Помощь по этому шагу/);
  assert.match(workflowForm,/Сохранить черновик/);
@@ -308,10 +318,17 @@ test('firefighting description uses its own saved fields and Pack-TOC sources',a
 });
 
 test('negative branch retains one question when OpenAI returns multiple valid issues',async()=>{
- const issue={field:'condition',criterion:'Условие',observation:'Не раскрыто',question:'Когда возникает риск?',sourceIds:['TOCT.9']};
- const report=await evaluateWorkflow('negative-branch',{profile:'LT_CLOUD',signal:'Срочная партия'},[],{key:'test-key',model:'test-model'},async(_url,init)=>{
-  const {input}=JSON.parse(String(init?.body));
+ const issue={field:'protection',criterion:'Защитное изменение',observation:'Назначить ответственных',question:'Как изменить само решение?',proposedValue:'Выделить независимый ресурс привлечения клиентов, не сокращая ресурс разработки.',sourceIds:['TOCT.9']};
+ const report=await evaluateWorkflow('negative-branch',{profile:'LT_CLOUD',signal:'Срочная партия'},[{step:'negative-branch',fields:{protection:'Назначить ответственных'}}],{key:'test-key',model:'test-model'},async(_url,init)=>{
+  const request=JSON.parse(String(init?.body));
+  const {input}=request;
   assert.deepEqual(JSON.parse(input).evidence.map((item:{id:string})=>item.id),['TOCT.9','TOC.WP.009','TOC.WP.006']);
+  assert.match(request.instructions,/не требуй результатов будущего планирования/);
+  assert.match(request.instructions,/не спрашивай об исполнителях.*обязательствах.*сроках/);
+  assert.match(request.text.format.schema.properties.issues.items.properties.question.description,/только о причинной цепочке риска или изменении самого решения/);
+  assert.match(request.text.format.schema.properties.issues.items.properties.question.description,/Не спрашивать об исполнителях.*обязательствах.*сроках/);
+  assert.ok(request.text.format.schema.properties.issues.items.required.includes('proposedValue'));
+  assert.match(request.text.format.schema.properties.issues.items.properties.proposedValue.description,/первую попытку.*конкретную улучшенную формулировку/);
   return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({
    note:'Уточните цепочку.',
    issues:[issue,{...issue,field:'protection'}],

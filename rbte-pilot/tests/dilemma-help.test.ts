@@ -100,7 +100,7 @@ test('assistant window is an independent interface channel',async()=>{
   readFile(new URL('../app/actions/dilemma-help.ts',import.meta.url),'utf8'),
   readFile(new URL('../../WP-45/ТЗ помощника по построению личной дилеммы.md',import.meta.url),'utf8'),
  ]);
- assert.match(form,/personal&&!negativeBranch&&<AssistantHelpPanel/);
+ assert.match(form,/personal&&<AssistantHelpPanel/);
  assert.match(details,/initial\.profile==='DILEMMA'&&<AssistantHelpPanel/);
  assert.match(panel,/Проверить все сформулированные убеждения/);
  assert.match(panel,/Напомнить правила этого шага/);
@@ -110,7 +110,7 @@ test('assistant window is an independent interface channel',async()=>{
  assert.match(action,/const \{situation,drafts\}=await ownedWorkflow/);
  assert.match(action,/workflowSteps=drafts/);
  assert.match(action,/на подключённом аккаунте OpenAI API закончились средства/);
- assert.match(spec,/### 6\.8\. Справочный диалог с помощником/);
+ assert.match(spec,/### 6\.9\. Справочный диалог с помощником/);
  assert.match(spec,/каждую непустую формулировку по `TOC\.M\.004`/);
  assert.match(spec,/не запускает и не завершает проверку шага/);
  assert.match(spec,/### Сценарий 16\. Диалог с помощником не меняет рабочий шаг/);
