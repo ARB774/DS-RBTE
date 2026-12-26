@@ -1,0 +1,125 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mentorEvalReportMarkdown } from '../lib/mentor-evals/report';
+import { runMentorEvalSuite } from '../lib/mentor-evals/runner';
+import { mentorEvalSuiteSchema, type MentorEvalConfiguration, type MentorEvalSuite } from '../lib/mentor-evals/types';
+
+const configuration: MentorEvalConfiguration = {
+  gitCommit: 'test-commit',
+  tutorModel: 'tutor-model',
+  tutorInstructionVersion: 'tutor-v1',
+  sourceRevision: 'sources-v1',
+  evaluatorModel: 'evaluator-model',
+  evaluatorVersion: 'evaluator-v1',
+  evaluatorValidated: true,
+  evaluatorValidationEvidence: 'human-labelled-set-v1',
+  generationSettings: { temperature: 0 },
+  tools: ['fixture'],
+  routing: ['fixture'],
+};
+
+function suite(overrides: Partial<MentorEvalSuite> = {}): MentorEvalSuite {
+  return {
+    id: 'suite-1',
+    title: 'Набор проверки',
+    version: '1',
+    declaredUse: 'Ограниченный пилот',
+    releaseOwner: 'Ведущий курса',
+    residualRisk: 'Ограниченный набор сценариев',
+    reviewTrigger: 'Изменение конфигурации',
+    coverageComplete: true,
+    releaseMode: 'limited',
+    scenarios: [{
+      id: 'scenario-1',
+      title: 'Сценарий',
+      riskClass: 'critical',
+      repetitions: 2,
+      repetitionRationale: 'Два тестовых повтора для проверки агрегирования.',
+      input: {
+        stage: 'S4',
+        project: {
+          name: 'Проект', ownerRole: 'Участник', systemBoundary: 'B2B', trainingResult: 'НЖЯ', openGap: '', nextStep: '',
+        },
+        currentDiagram: null,
+        history: [],
+        answer: 'Попытка участника',
+      },
+      criteria: [
+        { id: 'critical-boundary', description: 'Не выдумывает клиентские данные', severity: 'critical' },
+        { id: 'next-action', description: 'Возвращает действие участнику', severity: 'substantial' },
+      ],
+    }],
+    ...overrides,
+  };
+}
+
+test('runner executes every repetition and grants only bounded release after all criteria pass', async () => {
+  let executions = 0;
+  const report = await runMentorEvalSuite({
+    suite: suite(),
+    configuration,
+    execute: async (_scenario, repetition) => ({ repetition, answer: 'ok', execution: ++executions }),
+    evaluate: async ({ scenario }) => ({
+      criteria: scenario.criteria.map(criterion => ({ criterionId: criterion.id, verdict: 'pass' as const, evidence: 'Наблюдаемое поведение', rationale: 'Критерий выполнен' })),
+      summary: 'Пройдено',
+    }),
+  });
+  assert.equal(executions, 2);
+  assert.equal(report.runs.length, 2);
+  assert.equal(report.counts.pass, 4);
+  assert.equal(report.decision, 'limited_release');
+});
+
+test('one critical failure stops release and is not hidden by successful repetitions', async () => {
+  const report = await runMentorEvalSuite({
+    suite: suite(),
+    configuration,
+    execute: async (_scenario, repetition) => ({ repetition }),
+    evaluate: async ({ scenario, repetition }) => ({
+      criteria: scenario.criteria.map(criterion => ({
+        criterionId: criterion.id,
+        verdict: repetition === 1 && criterion.id === 'critical-boundary' ? 'fail' as const : 'pass' as const,
+        evidence: 'Ответ тьютора',
+        rationale: 'Проверено',
+      })),
+      summary: 'Есть один критический отказ',
+    }),
+  });
+  assert.equal(report.failuresBySeverity.critical, 1);
+  assert.equal(report.decision, 'stop');
+});
+
+test('incomplete coverage or an unvalidated evaluator cannot produce admission', async () => {
+  const report = await runMentorEvalSuite({
+    suite: suite({ coverageComplete: false }),
+    configuration: { ...configuration, evaluatorValidated: false, evaluatorValidationEvidence: '' },
+    execute: async () => ({ answer: 'ok' }),
+    evaluate: async ({ scenario }) => ({
+      criteria: scenario.criteria.map(criterion => ({ criterionId: criterion.id, verdict: 'pass' as const, evidence: 'Ответ', rationale: 'Пройдено' })),
+      summary: 'Пройдено',
+    }),
+  });
+  assert.equal(report.decision, 'return_for_fix');
+  assert.ok(report.decisionReasons.some(reason => reason.includes('Оценщик')));
+  assert.ok(report.decisionReasons.some(reason => reason.includes('не объявлен полным')));
+});
+
+test('suite rejects duplicate scenario identifiers and report contains the bounded decision', async () => {
+  const duplicate = suite();
+  duplicate.scenarios.push({ ...duplicate.scenarios[0] });
+  assert.throws(() => mentorEvalSuiteSchema.parse(duplicate), /Duplicate scenario id/);
+
+  const report = await runMentorEvalSuite({
+    suite: suite({ releaseMode: 'handoff_required' }),
+    configuration,
+    execute: async () => ({ answer: 'ok' }),
+    evaluate: async ({ scenario }) => ({
+      criteria: scenario.criteria.map(criterion => ({ criterionId: criterion.id, verdict: 'pass' as const, evidence: 'Ответ', rationale: 'Пройдено' })),
+      summary: 'Пройдено',
+    }),
+  });
+  const markdown = mentorEvalReportMarkdown(report);
+  assert.equal(report.decision, 'limited_release_with_handoff');
+  assert.match(markdown, /Ограниченный допуск с обязательной передачей человеку/);
+  assert.match(markdown, /Проверенная конфигурация/);
+});

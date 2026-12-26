@@ -6,6 +6,7 @@
     "dev": "next dev -p 3000",
     "mentor:evidence": "node scripts/build-mentor-evidence.mjs",
     "mentor:evidence:check": "node scripts/build-mentor-evidence.mjs --check",
+    "mentor:eval": "node --conditions=react-server --import tsx scripts/run-mentor-evals.ts",
     "prebuild": "npm run mentor:evidence:check",
     "build": "next build --webpack",
     "start": "next start -H 127.0.0.1 -p 8300",
