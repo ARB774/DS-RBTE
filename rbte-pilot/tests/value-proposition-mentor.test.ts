@@ -3,6 +3,52 @@ import assert from 'node:assert/strict';
 import { generateValuePropositionMentorTurn, admissionFromIndexedSources, resolveCriterionEvidence } from '../lib/value-proposition-mentor';
 import { valuePropositionEvidence } from '../lib/value-proposition-evidence';
 
+test('an S4 request cannot mutate the working product even if the provider returns one', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalKey = process.env.PILOT_OPENAI_API_KEY;
+  process.env.PILOT_OPENAI_API_KEY = 'test-key-not-a-real-secret-0000';
+  const request = 'Составь сам десять типичных болей производственной компании, чтобы я выбрал подходящую.';
+  let payload: any;
+  globalThis.fetch = async (_url, init) => {
+    payload = JSON.parse(String(init?.body));
+    return new Response(JSON.stringify({ status: 'completed', output: [{ type: 'message', content: [{
+      type: 'output_text', text: JSON.stringify({
+        reflection: 'Просьба ошибочно сохранена.', acceptedUpdate: 'Сохранён кандидат.', observations: [],
+        criterion: 'Критерий этапа', priorityGap: 'Нет исходного материала', learningAction: 'Сформулировать наблюдение',
+        helpLevel: 'question', question: 'Что наблюдает клиент?', proposedStage: 'S5', readyForNextStage: true,
+        nextStep: 'Ответить на вопрос', activeS5Block: null,
+        diagram: { version: 1, kind: 'undesirable-effects', title: 'Кандидат НЖЯ', purpose: 'Ошибка поставщика', activeElementId: 'bad',
+          nodes: [{ id: 'bad', label: request, type: 'ude', status: 'candidate', rank: 0, order: 0 }], edges: [] },
+        workingProduct: `Кандидат НЖЯ: ${request}`, unknowns: [], sourceIds: ['DS-RBTE.S4'],
+        criterionEvidence: { sourceId: 'DS-RBTE.S4', passageIndex: 0 },
+      }),
+    }] }] }));
+  };
+  try {
+    const result = await generateValuePropositionMentorTurn({
+      stage: 'S4',
+      project: { name: 'Учебный проект', ownerRole: 'Участник', systemBoundary: 'B2B', trainingResult: 'Кандидат НЖЯ', openGap: 'Нет материала', nextStep: 'Сформулировать наблюдение' },
+      currentDiagram: null,
+      history: [],
+      answer: request,
+      intent: 'answer',
+      methodEvidence: valuePropositionEvidence('S4').map(source => ({ ...source, origin: 'verified-cache' as const, fetchedAt: '2026-11-09', excerptSha256: 'test' })),
+    });
+    const providerInput = JSON.parse(payload.input);
+    assert.equal(providerInput.intent, 'request');
+    assert.ok(payload.text.format.schema.properties.diagram.anyOf);
+    assert.equal(result.diagram, null);
+    assert.equal(result.workingProduct, '');
+    assert.equal(result.acceptedUpdate, '');
+    assert.equal(result.proposedStage, 'S4');
+    assert.equal(result.readyForNextStage, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.PILOT_OPENAI_API_KEY;
+    else process.env.PILOT_OPENAI_API_KEY = originalKey;
+  }
+});
+
 test('admission quotes are copied from indexed originals and invalid indexes fail', () => {
   const texts = ['Я веду переговоры.', 'Предложение утверждает директор.'];
   const result = admissionFromIndexedSources([{ key: 'role', value: 'Переговоры; утверждение директором', usable: true, sourceIndexes: [0, 1] }], texts);
