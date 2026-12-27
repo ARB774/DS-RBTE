@@ -15,6 +15,7 @@ import { profileLabels,type ProfileKey } from './profiles';
 import { creationLabels } from './review-types';
 import { definitionFor,readSelectedDecisionKeys,stepOrder } from './steps';
 import { readInjections } from './workflow-check';
+import { contextOf,workflowBasisFresh } from './workflow-store';
 
 export type WordReportSituation={
  title:string;
@@ -28,7 +29,7 @@ export type WordReportSituation={
  supportLevel?:string|null;
  createdAt?:Date|string|null;
 };
-export type WordReportDraft={step:string;fields:Record<string,string>};
+export type WordReportDraft={step:string;fields:Record<string,string>;updatedAt?:Date|string|null};
 
 const hiddenFields=new Set(['assumptionKeys','routeVersion','selected']);
 
@@ -41,6 +42,8 @@ type DiagramNode={
  value:string;
  accent:string;
  square?:boolean;
+ valueParts?:string[];
+ maxLines?:number;
 };
 
 function escapeXml(value:string){
@@ -64,7 +67,10 @@ function wrapDiagramText(value:string,maxLength=29,maxLines=4){
 }
 
 function nodeSvg(node:DiagramNode){
- const lines=wrapDiagramText(node.value,node.width>=280?32:28);
+ const lineLength=node.width>=280?32:28;
+ const lines=node.valueParts
+  ?node.valueParts.flatMap((part,index)=>[...(index?['И']:[]),...wrapDiagramText(part,lineLength,node.maxLines||4)])
+  :wrapDiagramText(node.value,lineLength,node.maxLines||4);
  const titles=wrapDiagramText(node.title,node.width<=250?23:27,2);
  const title=titles.map((line,index)=>`<tspan x="${node.x+node.width/2}" y="${node.y+25+index*18}">${escapeXml(line)}</tspan>`).join('');
  const bodyY=node.y+(titles.length===2?63:54);
@@ -96,8 +102,9 @@ function cloudDiagram(profile:ProfileKey,fields:Record<string,string>){
  return diagramSvg(nodes,arrows,conflict);
 }
 
-function solutionDiagram(cloud:Record<string,string>,decision:Record<string,string>){
+function solutionDiagram(cloud:Record<string,string>,decision:Record<string,string>,additionalSolution=''){
  const solution=decision.finalInjection?.trim();
+ const auxiliary=additionalSolution.trim();
  if(!solution||!cloud.goal?.trim()||!cloud.needA?.trim()||!cloud.needB?.trim())return null;
  const selected=readSelectedDecisionKeys(decision.selected);
  const replaceB=selected.includes('ab')&&Boolean(decision.conditionB?.trim());
@@ -110,9 +117,16 @@ function solutionDiagram(cloud:Record<string,string>,decision:Record<string,stri
   {x:20,y:175,width:250,height:130,title:'A · Общая цель',value:cloud.goal,accent:'#b91c1c'},
   {x:345,y:35,width:270,height:130,title:bName,value:b,accent:'#047857'},
   {x:345,y:315,width:270,height:130,title:cName,value:c,accent:'#047857'},
-  {x:710,y:175,width:270,height:130,title:'D* · Решение',value:solution,accent:'#7c3aed',square:true},
+  auxiliary
+   ?{x:680,y:70,width:300,height:380,title:'D* · Общее решение',value:`${solution} И ${auxiliary}`,valueParts:[solution,auxiliary],maxLines:8,accent:'#7c3aed',square:true}
+   :{x:710,y:175,width:270,height:130,title:'D* · Решение',value:solution,accent:'#7c3aed',square:true},
  ];
- const arrows=[
+ const arrows=auxiliary?[
+  '<path d="M680 175 L625 115"/>',
+  '<path d="M680 345 L625 365"/>',
+  '<path d="M345 100 L275 200"/>',
+  '<path d="M345 380 L275 280"/>',
+ ]:[
   '<path d="M710 215 L625 145"/>',
   '<path d="M710 265 L625 335"/>',
   '<path d="M345 100 L275 200"/>',
@@ -207,6 +221,14 @@ export async function buildWordReport(situation:WordReportSituation,drafts:WordR
  }
  const assumptionDraft=drafts.find(draft=>draft.step==='assumptions');
  const cloudDraft=drafts.find(draft=>draft.step==='cloud');
+ const negativeBranchDraft=drafts.find(draft=>draft.step==='negative-branch');
+ const additionalSolution=workflowBasisFresh(
+  negativeBranchDraft,
+  'negative-branch',
+  situation.profile,
+  contextOf(situation as Record<string,unknown>),
+  drafts,
+ )?negativeBranchDraft?.fields.protection||'':'';
  const assumptions=assumptionDraft?.fields||{};
  for(const draft of reportStepOrder(situation.profile,drafts)){
   const definition=definitionFor(draft.step,situation.profile);
@@ -217,7 +239,7 @@ export async function buildWordReport(situation:WordReportSituation,drafts:WordR
    if(svg)content.push(await diagramParagraph(svg,338,'Схема Тучи'));
   }
   if(situation.profile==='DILEMMA'&&draft.step==='decision'&&cloudDraft){
-   const svg=solutionDiagram(cloudDraft.fields,draft.fields);
+   const svg=solutionDiagram(cloudDraft.fields,draft.fields,additionalSolution);
    if(svg)content.push(await diagramParagraph(svg,397,'Схема решения'));
   }
   if(draft.step==='assumption-check')content.push(...injectionParagraphs(draft,assumptions));

@@ -1,6 +1,6 @@
 import { dilemmaTitle } from './dilemma-route';
 import { tocProfiles,tocSourceIds } from './pack-toc';
-import type { Profile } from './cloud-method';
+import type { MethodIssue,Profile } from './cloud-method';
 import { normalizeDilemmaReviewReplies } from './dilemma-review-replies';
 import { immunityDefinition } from './immunity-route';
 export type Field = { key: string; label: string; profiles?: string[]; required?: boolean; sourceIds?:string[]; hint?: string; options?: string[] };
@@ -183,6 +183,27 @@ function normalizeAssumptionReviews(value:unknown){
   return JSON.stringify(Object.fromEntries(entries));
  }catch{throw new Error('Проверьте отметки проверки предположений');}
 }
+export const negativeBranchFieldKeys=['condition','mechanism','harm','protection'] as const;
+export function readAcceptedNegativeBranchProposals(value:unknown){
+ try{
+  const parsed=typeof value==='string'?JSON.parse(value):value;
+  if(!parsed||Array.isArray(parsed)||typeof parsed!=='object')return {} as Record<string,string>;
+  return Object.fromEntries(Object.entries(parsed).filter(([key,text])=>negativeBranchFieldKeys.includes(key as (typeof negativeBranchFieldKeys)[number])&&typeof text==='string'&&Boolean(text.trim())&&text.length<=4000));
+ }catch{return {} as Record<string,string>;}
+}
+export function unresolvedNegativeBranchIssues(issues:MethodIssue[],fields:Record<string,string>){
+ const accepted=readAcceptedNegativeBranchProposals(fields.__acceptedAssistantProposals);
+ return issues.filter(issue=>accepted[issue.field]!==fields[issue.field]?.trim());
+}
+function normalizeAcceptedNegativeBranchProposals(value:unknown){
+ if(typeof value!=='string'||value.length>18000)throw new Error('Проверьте принятые предложения помощника');
+ const accepted=readAcceptedNegativeBranchProposals(value);
+ try{
+  const parsed=JSON.parse(value) as Record<string,unknown>;
+  if(!parsed||Array.isArray(parsed)||typeof parsed!=='object'||Object.keys(parsed).length!==Object.keys(accepted).length)throw new Error();
+ }catch{throw new Error('Проверьте принятые предложения помощника');}
+ return JSON.stringify(accepted);
+}
 export function parseStepFields(step: string, input: Record<string, unknown>, profile?:string): Record<string,string> {
  const definition = step==='explore'?legacyExplore:profile?definitionFor(step,profile):Object.hasOwn(steps,step)?steps[step]:undefined;
  if (!definition) throw new Error('Неизвестный шаг');
@@ -193,8 +214,9 @@ export function parseStepFields(step: string, input: Record<string, unknown>, pr
    throw new Error('Проверьте поля: не более 4000 символов в каждом');
    result[field.key]=value;
   }
-  if(step==='cloud'&&profile==='DILEMMA'&&input.reviewReplies!==undefined)result.reviewReplies=normalizeDilemmaReviewReplies(input.reviewReplies);
+ if(step==='cloud'&&profile==='DILEMMA'&&input.reviewReplies!==undefined)result.reviewReplies=normalizeDilemmaReviewReplies(input.reviewReplies);
  if(step==='assumptions'&&profile==='DILEMMA'&&input.__assumptionReviews!==undefined)result.__assumptionReviews=normalizeAssumptionReviews(input.__assumptionReviews);
+ if(step==='negative-branch'&&input.__acceptedAssistantProposals!==undefined)result.__acceptedAssistantProposals=normalizeAcceptedNegativeBranchProposals(input.__acceptedAssistantProposals);
  if (JSON.stringify(result).length>60000) throw new Error('Слишком большой объём данных');
  return result;
 }

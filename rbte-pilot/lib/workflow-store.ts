@@ -39,6 +39,22 @@ export async function recordWorkflowRevision(tx:any,owner:any,step:string,fields
 }
 
 export type DialogueRole='learner'|'assistant'|'pilot';
+export type WorkflowDialogueMessage={step:string;role:DialogueRole;text:string;requestId?:string};
+
+export async function readWorkflowDialogue(database:any,id:string,limit=24):Promise<WorkflowDialogueMessage[]>{
+ const rows=await database.select({snapshot:revisions.snapshot}).from(revisions)
+  .where(eq(revisions.situationId,id)).orderBy(desc(revisions.number)).limit(Math.max(120,limit*12));
+ return rows.flatMap((row:{snapshot:unknown})=>{
+  const snapshot=row.snapshot;
+  if(!snapshot||Array.isArray(snapshot)||typeof snapshot!=='object')return [];
+  const dialogue=(snapshot as Record<string,unknown>).dialogue;
+  if(!dialogue||Array.isArray(dialogue)||typeof dialogue!=='object')return [];
+  const entry=dialogue as Record<string,unknown>;
+  if(typeof entry.step!=='string'||!['learner','assistant','pilot'].includes(String(entry.role))||typeof entry.text!=='string')return [];
+  return [{step:entry.step,role:entry.role as DialogueRole,text:entry.text,...(typeof entry.requestId==='string'?{requestId:entry.requestId}:{})}];
+ }).reverse().slice(-limit);
+}
+
 export async function recordDialogueMessage(database:any,userId:string,id:string,entry:{
  step:string;role:DialogueRole;text:string;requestId?:string;
 }){

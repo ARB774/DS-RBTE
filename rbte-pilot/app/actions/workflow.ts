@@ -4,8 +4,8 @@ import { and,eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { stepDrafts,users,reviewLimits } from '@/db/schema';
 import { requireUser } from '@/lib/session';
-import { ownedWorkflow,hashBasis,recordWorkflowRevision,recordDialogueMessage,contextOf } from '@/lib/workflow-store';
-import { definitionFor } from '@/lib/steps';
+import { ownedWorkflow,hashBasis,recordWorkflowRevision,recordDialogueMessage,readWorkflowDialogue,contextOf } from '@/lib/workflow-store';
+import { definitionFor,unresolvedNegativeBranchIssues } from '@/lib/steps';
 import { checkStep, type WorkflowCheck } from '@/lib/workflow-check';
 import { evaluateWorkflow,fireDescriptionFields } from '@/lib/workflow-ai';
 import { evaluateDilemmaCloud } from '@/lib/dilemma-review-ai';
@@ -13,6 +13,7 @@ import { acceptedDilemmaRevisions,mergeDilemmaIssues,unresolvedDilemmaIssues } f
 import { readDilemmaReviewReplies } from '@/lib/dilemma-review-replies';
 import { reviewConfig } from '@/lib/review-openai';
 import { reviewCooldownMs,reviewDailyLimit } from '@/lib/review-store';
+import { retrieveDilemmaAssistantMethods } from '@/lib/mentor-method-client';
 export async function reviewWorkflow(id:string,step:string,version:number|string,consent:boolean):Promise<{version?:number;report?:WorkflowCheck;error?:string}>{
  const me=await requireUser();
  if(step==='result')return {error:'Шаг перенесён в архив.'};
@@ -36,15 +37,16 @@ export async function reviewWorkflow(id:string,step:string,version:number|string
    return {situation,drafts,draft,basis:hashBasis(step,situation.profile,contextOf(situation),drafts)};
   });
   const config=reviewConfig();
+  const dialogue=(await readWorkflowDialogue(db,id,24)).flatMap(entry=>entry.role==='learner'||entry.role==='assistant'?[{step:entry.step,role:entry.role,text:entry.text}]:[]);
   if(details){
    const fields=Object.fromEntries(fireDescriptionFields.map(key=>[key,job.situation[key]??'']));
-   const report=await evaluateWorkflow(step,job.situation,[{step,fields}],config);
+   const report=await evaluateWorkflow(step,job.situation,[{step,fields}],config,fetch,retrieveDilemmaAssistantMethods,dialogue);
    const {situation}=await ownedWorkflow(db,me.id,id);
    if(situation.updatedAt.toISOString()!==version)throw new Error('Записи изменились. Сохраните шаг и повторите проверку.');
    await recordDialogueMessage(db,me.id,id,{step,role:'assistant',text:[report.note,...report.issues.flatMap(issue=>[issue.criterion,issue.observation,issue.question])].filter(Boolean).join('\n')||'Замечаний этой проверкой не выявлено.'});
    return {report};
   }
-  const report=job.situation.profile==='DILEMMA'&&step==='cloud'?await evaluateDilemmaCloud(job.situation,job.drafts,config):await evaluateWorkflow(step,job.situation,job.drafts,config);
+  const report=job.situation.profile==='DILEMMA'&&step==='cloud'?await evaluateDilemmaCloud(job.situation,job.drafts,config,fetch,retrieveDilemmaAssistantMethods,dialogue):await evaluateWorkflow(step,job.situation,job.drafts,config,fetch,retrieveDilemmaAssistantMethods,dialogue);
   const result=await db.transaction(async tx=>{
    // Lock owner first, matching saveDraft, so a concurrent save cannot race the check.
    const {situations}=await import('@/db/schema');
@@ -59,7 +61,11 @@ export async function reviewWorkflow(id:string,step:string,version:number|string
     ?local.issues.filter(issue=>issue.criterion!=='Подтверждение позиции другой стороны')
     :local.issues;
    const persistedReport={...report,acceptedRevisions:accepted};
-   const semanticIssues=current.situation.profile==='DILEMMA'&&step==='cloud'?unresolvedDilemmaIssues(report.issues,accepted,revisedFields):report.issues;
+   const semanticIssues=current.situation.profile==='DILEMMA'&&step==='cloud'
+    ?unresolvedDilemmaIssues(report.issues,accepted,revisedFields)
+    :step==='negative-branch'
+     ?unresolvedNegativeBranchIssues(report.issues,revisedFields)
+     :report.issues;
    const issues=current.situation.profile==='DILEMMA'&&step==='cloud'
     ?mergeDilemmaIssues(local.issues,semanticIssues)
     :current.situation.profile==='CONFLICT'&&step==='decision'

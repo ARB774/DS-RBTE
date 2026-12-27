@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import { db } from '@/lib/db';
 import { requireUser } from '@/lib/session';
-import { ownedWorkflow,recordDialogueMessage } from '@/lib/workflow-store';
+import { ownedWorkflow,recordDialogueMessage,readWorkflowDialogue } from '@/lib/workflow-store';
 import { definitionFor } from '@/lib/steps';
 import { dilemmaTitle } from '@/lib/dilemma-route';
 import { reviewConfig } from '@/lib/review-openai';
@@ -21,6 +21,20 @@ const assumptionRequest=z.object({
  currentFields:z.record(z.string(),z.string().max(8000)).refine(value=>Object.keys(value).length<=40),
 }).strict();
 
+function assistantHistory(entries:Awaited<ReturnType<typeof readWorkflowDialogue>>){
+ return entries.flatMap(entry=>entry.role==='learner'||entry.role==='assistant'?[{role:entry.role==='learner'?'user' as const:'assistant' as const,content:entry.text,step:entry.step}]:[]);
+}
+
+export async function loadDilemmaAssistantHistory(id:string):Promise<{messages?:Array<{role:'user'|'assistant';content:string;step:string}>;error?:string}>{
+ if(!z.string().uuid().safeParse(id).success)return {error:'Некорректный адрес ситуации.'};
+ try{
+  const me=await requireUser();
+  const {situation}=await ownedWorkflow(db,me.id,id);
+  if(situation.profile!=='DILEMMA')throw new Error('Assistant help unavailable');
+  return {messages:assistantHistory(await readWorkflowDialogue(db,id,30))};
+ }catch{return {error:'Не удалось восстановить историю диалога.'};}
+}
+
 export async function reviewDilemmaAssumption(input:unknown):Promise<{review?:AssumptionFormulationReview;error?:string}>{
  const parsed=assumptionRequest.safeParse(input);if(!parsed.success)return {error:'Запишите предположение перед проверкой.'};
  const me=await requireUser();
@@ -29,6 +43,7 @@ export async function reviewDilemmaAssumption(input:unknown):Promise<{review?:As
  try{
   const {situation,drafts}=await ownedWorkflow(db,me.id,parsed.data.id);
   if(situation.profile!=='DILEMMA')throw new Error('Assumption review unavailable');
+  const history=assistantHistory(await readWorkflowDialogue(db,parsed.data.id,24));
   const definition=definitionFor('assumptions','DILEMMA');
   const field=definition?.fields.find(candidate=>candidate.key===parsed.data.key);
   if(!definition||!field)throw new Error('Unknown assumption');
@@ -52,7 +67,7 @@ export async function reviewDilemmaAssumption(input:unknown):Promise<{review?:As
   const review=await reviewDilemmaAssumptionFormulation({
    key:parsed.data.key,label:field.label,value:parsed.data.value,
    situation:{signal:situation.signal||'',task:situation.task||'',desiredChange:situation.desiredChange||''},
-   currentFields,workflowSteps,
+   currentFields,workflowSteps,history,
   },reviewConfig());
  await recordDialogueMessage(db,me.id,parsed.data.id,{step:'assumptions',role:'assistant',requestId,text:[review.message,review.revision,...review.split].filter(Boolean).join('\n')});
  return {review};
@@ -76,6 +91,7 @@ export async function askDilemmaAssistantHelp(input:unknown):Promise<{answer?:st
  try{
   const {situation,drafts}=await ownedWorkflow(db,me.id,parsed.data.id);
   if(situation.profile!=='DILEMMA'||(parsed.data.step!=='details'&&!definitionFor(parsed.data.step,'DILEMMA')))throw new Error('Assistant help unavailable');
+  const history=assistantHistory(await readWorkflowDialogue(db,id,24));
   await recordDialogueMessage(db,me.id,id,{step,role:'learner',requestId,text:question});
   recorded=true;
   let remainingContext=60000;
@@ -95,7 +111,7 @@ export async function askDilemmaAssistantHelp(input:unknown):Promise<{answer?:st
    .map((draft:any)=>({step:draft.step,stepTitle:dilemmaTitle(draft.step),fields:publicFields(draft.step,draft.fields)}))
    .filter((draft:any)=>Object.keys(draft.fields).length>0);
   const answer=await answerDilemmaAssistantHelp({
-   step:parsed.data.step,stepTitle:dilemmaTitle(parsed.data.step),question:parsed.data.question,history:parsed.data.history,
+   step:parsed.data.step,stepTitle:dilemmaTitle(parsed.data.step),question:parsed.data.question,history,
    situation:{signal:situation.signal||'',task:situation.task||'',desiredChange:situation.desiredChange||''},
    currentFields:fields,workflowSteps,currentIssue:parsed.data.currentIssue,
   },reviewConfig());

@@ -6,10 +6,10 @@ import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { eq } from 'drizzle-orm';
 import { checkCloud,cloudGroups,profileLinks,type Profile } from '../lib/cloud-method';
-import { definitionFor,dilemmaAssumptionKey,dilemmaAssumptionLinkKey,dilemmaDecisionReviewVersion,isCurrentDecisionReviewVersion,parseStepFields,personalDecisionConditionLabel,readSelectedDecisionKeys,splitDilemmaAssumptions,stepOrder } from '../lib/steps';
+import { definitionFor,dilemmaAssumptionKey,dilemmaAssumptionLinkKey,dilemmaDecisionReviewVersion,isCurrentDecisionReviewVersion,parseStepFields,personalDecisionConditionLabel,readSelectedDecisionKeys,splitDilemmaAssumptions,stepOrder,unresolvedNegativeBranchIssues } from '../lib/steps';
 import { allAssumptionInjectionsComplete,checkStep,basisData,normalizeAssumptionInjectionFields,readInjections } from '../lib/workflow-check';
 import { evaluateWorkflow } from '../lib/workflow-ai';
-import { contextOf,hashBasis,workflowBasisFresh } from '../lib/workflow-store';
+import { contextOf,hashBasis,workflowBasisFresh,readWorkflowDialogue,recordDialogueMessage } from '../lib/workflow-store';
 import { persistDraft } from '../lib/drafts';
 import { persistSituation } from '../lib/create-situation';
 import { stepDrafts,users,revisions,situations } from '../db/schema';
@@ -24,6 +24,8 @@ test('personal dilemma forms one injection for every assumption before choosing'
  const dilemmaHelpAction=await readFile(new URL('../app/actions/dilemma-help.ts',import.meta.url),'utf8');
  const workflowForm=await readFile(new URL('../app/components/workflow-form.tsx',import.meta.url),'utf8');
  const solutionDiagram=await readFile(new URL('../app/components/solution-diagram.tsx',import.meta.url),'utf8');
+ const stepPage=await readFile(new URL('../app/components/step-page.tsx',import.meta.url),'utf8');
+ const assistantSkill=await readFile(new URL('../../WP-45/Общий навык помощников.md',import.meta.url),'utf8');
  const assistantSpecification=await readFile(new URL('../../WP-45/ТЗ помощника по построению личной дилеммы.md',import.meta.url),'utf8');
  assert.match(draftsAction,/situation\.profile==='DILEMMA'&&!\['assumptions','trial','result'\]\.includes\(step\)[\s\S]*reviewWorkflow\(id,step,savedVersion,true\)/);
  assert.doesNotMatch(draftsAction,/step==='assumption-check'[\s\S]*return \{version:savedVersion,report:checkStep/);
@@ -67,30 +69,37 @@ test('personal dilemma forms one injection for every assumption before choosing'
  assert.doesNotMatch(workflowForm,/Выберите одно лучшее решение или несколько решений для комбинации/);
  assert.doesNotMatch(workflowForm,/Помощь по этому шагу/);
  assert.match(workflowForm,/Сохранить черновик/);
- assert.match(assistantSpecification,/Для каждого принятого участником предположения активная роль помогает\s+сформулировать инъекцию `D\*`/);
- assert.match(assistantSpecification,/Вопросы о подтверждающих\s+фактах, контрпримерах и готовности поставить убеждение\s+под сомнение на этом этапе запрещены/);
- assert.match(assistantSpecification,/Этап\s+завершается, когда решение-кандидат записано\s+для каждого предположения/);
- assert.match(assistantSpecification,/одновременно показывает все пары в таблице/);
- assert.match(assistantSpecification,/Инъекция имеет право быть\s+фантастической или пока нереализуемой/);
- assert.match(assistantSpecification,/Проверка допускает два независимых основания:[\s\S]*убеждение либо становится неверным[\s\S]*новое условие, способность, действие или правило делает прежнее действие\s+необязательным/);
- assert.match(assistantSpecification,/Явный отказ руководствоваться убеждением[\s\S]*частным случаем второго основания/);
- assert.match(assistantSpecification,/Мы сами научимся достаточно быстро разрабатывать и\s+тестировать без ИИ/);
+ assert.match(assistantSpecification,/Применяется общий сценарий §9\.1 «Общего навыка помощников»/);
+ assert.match(assistantSpecification,/не предлагает решение,\s+пока участник не получил возможность дополнить полный перечень предположений/);
+ assert.match(assistantSkill,/Для каждого\s+принятого в работу предположения должен появиться хотя бы один кандидат/);
+ assert.match(assistantSkill,/Кандидат может\s+сделать предположение неверным в новых условиях либо оставить его возможным\s+или верным/);
+ assert.match(assistantSkill,/На этапе генерации не\s+проверяются стоимость, сроки, доступность ресурсов и практическая\s+осуществимость/);
+ assert.match(assistantSkill,/Помощник показывает все пары «предположение —\s+кандидат»/);
+ assert.match(assistantSpecification,/Все принятые пары «предположение — решение-кандидат» передаются в раздел 6\.6\s+одновременно/);
+ assert.match(assistantSpecification,/окончательное `D\*` выбирает сам участник/);
  assert.match(workflowForm,/Сохранить и проверить/);
  assert.match(workflowForm,/personalStepComplete\?'btn btn-ghost':'btn btn-primary'/);
- assert.match(workflowForm,/personalStepComplete\?<Link className="btn btn-primary ml-auto"/);
+ assert.match(workflowForm,/personalStepComplete\?next\?<Link className="btn btn-primary ml-auto"/);
  assert.match(workflowForm,/Помощник подтвердил: каждая инъекция опровергает соответствующее убеждение/);
- assert.match(assistantSpecification,/Сценарий 15\. Помощник не возвращает участника к проверке убеждения/);
- assert.match(assistantSpecification,/выбрать наилучшую инъекцию либо их комбинацию/);
- assert.match(assistantSpecification,/после снятия её исходной\s+посылки участник формулирует `C\*`/);
- assert.match(assistantSpecification,/Выбранное `D\*` должно обеспечивать актуальную пару условий:[\s\S]*`B\*` и `C`[\s\S]*`B` и `C\*`[\s\S]*`B\*` и `C\*`/);
- assert.match(assistantSpecification,/не требует сохранить заменённое условие/);
+ assert.match(assistantSkill,/Он не зацикливается на одном предположении или\s+кандидате/);
+ assert.match(assistantSpecification,/окончательное `D\*` выбирает сам участник как свой способ действия/);
+ assert.match(assistantSpecification,/участник подтверждает новое личное необходимое условие\s+`B\*` или `C\*`/);
+ assert.match(assistantSkill,/актуальная пара\s+необходимых условий: `B\/C`, `B\*\/C`, `B\/C\*` или `B\*\/C\*`/);
+ assert.match(assistantSkill,/не требует сохранять заменённое `B` или `C`/);
  assert.doesNotMatch(assistantSpecification,/Почему вы решили поставить под сомнение это\s+убеждение/);
  assert.match(workflowForm,/personalReviewReady/);
  assert.match(workflowForm,/personalDecisionConditionLabel\(field\.key,selectedDecisionKeys\)/);
  assert.match(workflowForm,/showSolution\?<SolutionDiagram/);
+ assert.match(stepPage,/additionalSolution=step==='trial'&&negativeBranch\?\.fields\.protection/);
+ assert.match(stepPage,/additionalSolution=\{additionalSolution\}/);
+ assert.match(workflowForm,/additionalSolution=\{additionalSolution\}/);
+ assert.match(solutionDiagram,/D\* · Общее решение/);
+ assert.doesNotMatch(solutionDiagram,/Основная инъекция|Дополнительная инъекция/);
+ assert.match(workflowForm,/href=\{'\/situations\/'\+id\+'\/summary\/word'\} download>Скачать отчёт Word/);
+ assert.match(workflowForm,/href=\{'\/situations\/'\+id\+'\/summary'\}>Посмотреть итог →/);
  assert.match(workflowForm,/Решение D\* и необходимые условия/);
  assert.match(workflowForm,/Изменить B\*, C\* и решение D\* →/);
- assert.match(solutionDiagram,/D\* · Решение/);
+ assert.match(solutionDiagram,/D\* · Общее решение/);
  assert.match(solutionDiagram,/D\* → \{bName\}/);
  assert.match(solutionDiagram,/D\* → \{cName\}/);
  assert.match(workflowForm,/obsoleteDecisionReview=personalDecision&&storedReport\?\.mode==='ai'&&!isCurrentDecisionReviewVersion/);
@@ -199,12 +208,15 @@ test('semantic review sends only current/earlier content and validates field ref
  assert.equal(report.mode,'ai');assert.equal(body.store,false);
  assert.ok(!body.input.includes('FUTURE_SECRET'));assert.ok(!body.input.includes('LEGACY_SECRET'));
  let dilemmaBody:any;
- await evaluateWorkflow('logic',{profile:'DILEMMA',signal:'эпизод'},[{step:'cloud',fields:cloud},{step:'logic',fields:{ab:'Да'}}],{key:'fake',model:'fake',dilemmaModel:'gpt-5.4'},(async(_url,init)=>{dilemmaBody=JSON.parse(String(init?.body));return new Response(JSON.stringify({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({issues:[],note:'Проверено по документации.'})}]}]}));}) as typeof fetch,dilemmaDocs);
+ await evaluateWorkflow('logic',{profile:'DILEMMA',signal:'эпизод'},[{step:'cloud',fields:cloud},{step:'logic',fields:{ab:'Да',__check:JSON.stringify({note:'Нужно уточнение',issues:[{field:'ab',criterion:'Связь',observation:'Да',question:'Почему эта связь необходима?'}]})}}],{key:'fake',model:'fake',dilemmaModel:'gpt-5.4'},(async(_url,init)=>{dilemmaBody=JSON.parse(String(init?.body));return new Response(JSON.stringify({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({issues:[],note:'Проверено по документации.'})}]}]}));}) as typeof fetch,dilemmaDocs,[{step:'logic',role:'learner',text:'Потому что без этого цель недостижима'}]);
  const dilemmaInput=JSON.parse(dilemmaBody.input);
  assert.deepEqual(dilemmaInput.methodEvidence.map((source:any)=>source.id).sort(),['DS-RBTE.ASSISTANT-SKILL','DS-RBTE.DILEMMA.ASSISTANT-SPEC','TOC.M.004','TOCT.13']);
  assert.equal(dilemmaBody.model,'gpt-5.4');
  assert.deepEqual(dilemmaInput.definition.fields.find((field:any)=>field.key==='acReason'),{key:'acReason',label:'Исходное предположение: для того чтобы A, необходимо C, потому что…',issueField:'acReason — Исходное предположение: для того чтобы A, необходимо C, потому что…'});
  assert.equal(dilemmaInput.questions,undefined);assert.equal(dilemmaInput.learningCriteria,undefined);assert.equal(dilemmaInput.toc,undefined);assert.equal(dilemmaInput.evidence,undefined);
+ assert.equal(dilemmaInput.assistantInteraction.currentQuestion,'Почему эта связь необходима?');
+ assert.equal(dilemmaInput.assistantInteraction.recentDialogue[0].text,'Потому что без этого цель недостижима');
+ assert.match(dilemmaBody.instructions,/Продолжай с достигнутого состояния/);
  assert.doesNotMatch(dilemmaBody.instructions,/D — конкретное|бездействие — тоже действие/);
  const acReference=dilemmaInput.definition.fields.find((field:any)=>field.key==='acReason').issueField;
  const mapped=await evaluateWorkflow('logic',{profile:'DILEMMA',signal:'эпизод'},[{step:'logic',fields:{ac:'Да',acReason:'Продавать можно только готовый продукт'}}],{key:'fake',model:'fake'},(async()=>new Response(JSON.stringify({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({issues:[{field:acReference,criterion:'Связь A–C',observation:'Наблюдение',question:'Вопрос',sourceIds:['DS-RBTE.DILEMMA.ASSISTANT-SPEC']}],note:'Проверено.'})}]}]}))) as typeof fetch,dilemmaDocs);
@@ -292,6 +304,12 @@ test('database persistence: four profiles, history, ownership, locked situations
     await persistDraft(database,userId,id,'cloud',3,cloud);
     const legacyHistory=await database.select().from(revisions).where(eq(revisions.situationId,id));
     assert.ok(legacyHistory.some((h:any)=>h.snapshot.fields?.links==='Прежние записи о связях'));
+    await recordDialogueMessage(database,userId,id,{step:'logic',role:'learner',text:'Я уже объяснил необходимость связи'});
+    await recordDialogueMessage(database,userId,id,{step:'logic',role:'assistant',text:'Ответ принят, переходим дальше'});
+    assert.deepEqual(await readWorkflowDialogue(database,id,10),[
+     {step:'logic',role:'learner',text:'Я уже объяснил необходимость связи'},
+     {step:'logic',role:'assistant',text:'Ответ принят, переходим дальше'},
+    ]);
    }
    await database.update(situations).set({locked:true}).where(eq(situations.id,id));
    await assert.rejects(()=>persistDraft(database,userId,id,'cloud',2,cloud),/недоступна/);
@@ -317,22 +335,38 @@ test('firefighting description uses its own saved fields and Pack-TOC sources',a
  assert.equal(report.issues[0].field,'task');
 });
 
-test('negative branch retains one question when OpenAI returns multiple valid issues',async()=>{
+test('negative branch returns every current field gap once',async()=>{
  const issue={field:'protection',criterion:'Защитное изменение',observation:'Назначить ответственных',question:'Как изменить само решение?',proposedValue:'Выделить независимый ресурс привлечения клиентов, не сокращая ресурс разработки.',sourceIds:['TOCT.9']};
- const report=await evaluateWorkflow('negative-branch',{profile:'LT_CLOUD',signal:'Срочная партия'},[{step:'negative-branch',fields:{protection:'Назначить ответственных'}}],{key:'test-key',model:'test-model'},async(_url,init)=>{
+ const mechanismIssue={field:'mechanism',criterion:'Промежуточное следствие',observation:'Продажи не растут',question:'Как решение приводит к этому следствию?',proposedValue:'Ускоренная доработка сама по себе не создаёт притока клиентов.',sourceIds:['TOCT.9']};
+ const report=await evaluateWorkflow('negative-branch',{profile:'LT_CLOUD',signal:'Срочная партия'},[{step:'negative-branch',fields:{protection:'Назначить ответственных',mechanism:mechanismIssue.proposedValue!,__acceptedAssistantProposals:JSON.stringify({mechanism:mechanismIssue.proposedValue})}}],{key:'test-key',model:'test-model'},async(_url,init)=>{
   const request=JSON.parse(String(init?.body));
   const {input}=request;
-  assert.deepEqual(JSON.parse(input).evidence.map((item:{id:string})=>item.id),['TOCT.9','TOC.WP.009','TOC.WP.006']);
+  const parsedInput=JSON.parse(input);
+  assert.deepEqual(parsedInput.evidence.map((item:{id:string})=>item.id),['TOCT.9','TOC.WP.009','TOC.WP.006']);
+  assert.equal(parsedInput.assistantInteraction.decisions.acceptedProposals.mechanism,mechanismIssue.proposedValue);
   assert.match(request.instructions,/не требуй результатов будущего планирования/);
   assert.match(request.instructions,/не спрашивай об исполнителях.*обязательствах.*сроках/);
   assert.match(request.text.format.schema.properties.issues.items.properties.question.description,/только о причинной цепочке риска или изменении самого решения/);
   assert.match(request.text.format.schema.properties.issues.items.properties.question.description,/Не спрашивать об исполнителях.*обязательствах.*сроках/);
   assert.ok(request.text.format.schema.properties.issues.items.required.includes('proposedValue'));
-  assert.match(request.text.format.schema.properties.issues.items.properties.proposedValue.description,/первую попытку.*конкретную улучшенную формулировку/);
+  assert.match(request.text.format.schema.properties.issues.items.properties.proposedValue.description,/первую попытку.*конкретную.*улучшенную формулировку/);
+  assert.match(request.instructions,/все существенные пробелы/);
   return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({
    note:'Уточните цепочку.',
-   issues:[issue,{...issue,field:'protection'}],
+   issues:[issue,{...issue},mechanismIssue],
   })}]}]});
  });
- assert.deepEqual(report.issues,[issue]);
+ assert.deepEqual(report.issues,[issue,mechanismIssue]);
+});
+
+test('negative branch does not reopen an unchanged proposal accepted by the participant',()=>{
+ const proposedValue='Ускоренная доработка сама по себе не создаёт притока клиентов.';
+ const fields=parseStepFields('negative-branch',{
+  condition:'Нет активных продаж',mechanism:proposedValue,harm:'Клиенты не появятся',protection:'Добавить способ привлечения клиентов',
+  __acceptedAssistantProposals:JSON.stringify({mechanism:proposedValue}),
+ },'DILEMMA');
+ const issue={field:'mechanism',criterion:'Промежуточное следствие',observation:proposedValue,question:'Уточните формулировку',proposedValue,sourceIds:['TOCT.9']};
+ assert.deepEqual(unresolvedNegativeBranchIssues([issue],fields),[]);
+ assert.deepEqual(unresolvedNegativeBranchIssues([issue],{...fields,mechanism:'Другая формулировка'}),[issue]);
+ assert.throws(()=>parseStepFields('negative-branch',{condition:'',mechanism:'',harm:'',protection:'',__acceptedAssistantProposals:JSON.stringify({unknown:'Обход'})},'DILEMMA'),/принятые предложения/);
 });
