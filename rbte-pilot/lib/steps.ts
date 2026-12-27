@@ -2,6 +2,7 @@ import { dilemmaTitle } from './dilemma-route';
 import { tocProfiles,tocSourceIds } from './pack-toc';
 import type { Profile } from './cloud-method';
 import { normalizeDilemmaReviewReplies } from './dilemma-review-replies';
+import { immunityDefinition } from './immunity-route';
 export type Field = { key: string; label: string; profiles?: string[]; required?: boolean; sourceIds?:string[]; hint?: string; options?: string[] };
 export type StepDefinition = { title: string; fields: Field[]; note?: string };
 export const dilemmaInjectionRouteVersion='toc-m-006-injections-v1';
@@ -96,7 +97,7 @@ steps.cloud.fields.push(
  text('confidenceGap','Хватало ли уверенности? На чём основан этот вывод?',['LT_CLOUD']),
  cloudCheck('goalOwnership','Вы сами считаете B значимой целью и добровольно исследуете своё действие?',['IMMUNITY']),
  text('contextBarriers','Какие знания, умение, ресурсы, полномочия и организационные препятствия проверены до вывода об иммунитете?',['IMMUNITY']),
- cloudCheck('protectiveCommitmentConfirmed','Вы сами подтверждаете, что C описывает защищаемую приверженность, а не только страх?',['IMMUNITY']),
+ cloudCheck('protectiveCommitmentConfirmed','Вы сами подтверждаете, что C описывает защищаемую потребность, а не только страх?',['IMMUNITY']),
  cloudCheck('actionsCheck','D и D′ описывают конкретные действия в одном эпизоде, а фактическое действие отличается от требуемого или предпочитаемого?'),
  cloudCheck('needsCheck','B и C объясняют, что важного сохраняет каждое действие?'),
  cloudCheck('goalCheck','A — конкретная цель этой ситуации, для которой необходимы и B, и C?')
@@ -107,6 +108,7 @@ steps.trial.fields.push(text('prediction','Какой конкретный пр�
 steps.result.fields.push(text('recovery','Как будете распознавать возврат старого действия и восстанавливать новый способ?',['IMMUNITY']));
 export const stepOrder=Object.keys(steps).filter(step=>step!=='result');
 export function definitionFor(step:string,profile:string):StepDefinition|undefined{
+ if(step==='immunity')return profile==='IMMUNITY'?immunityDefinition:undefined;
  if(step==='actions'&&profile!=='DILEMMA')return undefined;
  const d=steps[step];if(!d||!Object.hasOwn(tocProfiles,profile))return undefined;
  const p=profile as Profile;
@@ -158,7 +160,7 @@ export function definitionFor(step:string,profile:string):StepDefinition|undefin
 }
 export const legacyExplore=legacySteps.explore;
 export function parseStepFields(step: string, input: Record<string, unknown>, profile?:string): Record<string,string> {
- const definition = step==='explore'?legacyExplore:Object.hasOwn(steps, step) ? (profile?definitionFor(step,profile):steps[step]) : undefined;
+ const definition = step==='explore'?legacyExplore:profile?definitionFor(step,profile):Object.hasOwn(steps,step)?steps[step]:undefined;
  if (!definition) throw new Error('Неизвестный шаг');
  const result: Record<string,string> = {};
   for (const field of definition.fields) {

@@ -27,7 +27,7 @@ export default async function NewSituation() {
             <label>Название ситуации</label>
             <input required minLength={5} maxLength={160} name="title" placeholder="Например: «Перевод команды на удалёнку без потери доверия»" />
           </div>
-          <div className="field">
+          <div className="field sensitivity-field">
             <label>Уровень чувствительности материала</label>
             <select name="sensitivity" defaultValue="STANDARD">
               <option value="LOW">Низкий — общая рабочая ситуация</option>
@@ -82,7 +82,7 @@ export default async function NewSituation() {
               Отмена
             </Link>
             <button className="btn btn-primary" type="submit">
-              <span className="personal-create-next">Сохранить и перейти к действиям →</span><span className="other-create-next">Сохранить → шаг 2 Построение грозовой тучи</span>
+              <span className="personal-create-next">Сохранить и перейти к действиям →</span><span className="immunity-create-next">Сохранить и начать работу →</span><span className="other-create-next">Сохранить → шаг 2 Построение грозовой тучи</span>
             </button>
           </div>
         </div>

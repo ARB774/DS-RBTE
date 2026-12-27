@@ -22,12 +22,12 @@ const newSituationSchema = z.object({
   title: z.string().min(5, "Название не менее 5 символов").max(160),
   profile: z.enum(["DILEMMA", "CONFLICT", "LT_CLOUD", "IMMUNITY"]),
   signal: z.string().min(10, "Опиши исходный сигнал — что конкретно произошло").max(2000),
-  sensitivity: z.enum(["LOW", "STANDARD", "HIGH", "CRITICAL"]),
+  sensitivity: z.enum(["LOW", "STANDARD", "HIGH", "CRITICAL"]).default("STANDARD"),
   task: z.string().max(2000).optional(),
   desiredChange: z.string().max(2000).optional(),
   experience: z.string().max(2000).optional(),
   authority: z.string().max(2000).optional(),
-  supportLevel: z.enum(["NONE", "LOW", "MEDIUM", "HIGH"]),
+  supportLevel: z.enum(["NONE", "LOW", "MEDIUM", "HIGH"]).default("NONE"),
   baselineAttempt: z.string().max(4000).optional(),
   baselineReason: z.string().max(2000).optional(),
 });
@@ -45,7 +45,8 @@ export async function createSituationAction(formData: FormData = {} as any) {
   const revisionId = UUID();
 
   await persistSituation(db, me, data, situationId, revisionId);
-  redirect(`/situations/${situationId}/${data.profile==='DILEMMA'?'actions':'cloud'}`);
+  const route=data.profile==='DILEMMA'?'actions':data.profile==='IMMUNITY'?'immunity':'cloud';
+  redirect(`/situations/${situationId}/${route}`);
 }
 
 export async function listMySituationsAction() {

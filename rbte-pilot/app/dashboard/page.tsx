@@ -3,6 +3,12 @@ import { listMySituationsAction } from "@/app/actions/situations";
 import { roleLabels, profileLabels } from "@/lib/rbte";
 import { requireUser } from "@/lib/session";
 
+function workRoute(profile:string,resumeStep?:string){
+  if(profile==='DILEMMA')return resumeStep||'actions';
+  if(profile==='IMMUNITY')return 'immunity';
+  return 'cloud';
+}
+
 export default async function Dashboard() {
   const me = await requireUser();
 
@@ -51,7 +57,7 @@ export default async function Dashboard() {
                       </span>
                     </div>
                     <Link
-                      href={`/situations/${r.id}/${r.profile==='DILEMMA'?r.resumeStep:'cloud'}`}
+                      href={`/situations/${r.id}/${workRoute(r.profile,r.resumeStep)}`}
                       className="font-semibold text-[#111827] hover:text-[var(--color-brand-700)] break-words"
                     >
                       {r.title}
@@ -61,12 +67,12 @@ export default async function Dashboard() {
                     </p>
                   </div>
                   <div className="flex gap-2">
-                    {r.profile==='DILEMMA'?<><Link href={`/situations/${r.id}/${r.resumeStep}`} className="btn btn-primary text-sm">{r.resumeStep==='summary'?'Разбор завершён':'Продолжить'}</Link><Link href={`/situations/${r.id}/summary`} className="btn btn-ghost text-sm">Посмотреть разбор</Link></>:<>
+                    {r.profile==='DILEMMA'?<><Link href={`/situations/${r.id}/${r.resumeStep}`} className="btn btn-primary text-sm">{r.resumeStep==='summary'?'Разбор завершён':'Продолжить'}</Link><Link href={`/situations/${r.id}/summary`} className="btn btn-ghost text-sm">Посмотреть разбор</Link></>:r.profile==='IMMUNITY'?<><Link href={`/situations/${r.id}/immunity`} className="btn btn-primary text-sm">Продолжить работу</Link><Link href={`/situations/${r.id}/summary`} className="btn btn-ghost text-sm">Итог ситуации</Link></>:<>
                     <Link href={`/situations/${r.id}/summary`} className="btn btn-primary text-sm">Итог ситуации</Link>
-                    <Link href={`/situations/${r.id}/${r.profile==='DILEMMA'?r.resumeStep:'cloud'}`} className="btn btn-ghost text-sm">
+                    <Link href={`/situations/${r.id}/${workRoute(r.profile,r.resumeStep)}`} className="btn btn-ghost text-sm">
                       Шаг 4.2 Исследование
                     </Link>
-                    <Link href={`/situations/${r.id}/${r.profile==='DILEMMA'?r.resumeStep:'cloud'}`} className="btn btn-ghost text-sm">
+                    <Link href={`/situations/${r.id}/${workRoute(r.profile,r.resumeStep)}`} className="btn btn-ghost text-sm">
                       4.3 Туча
                     </Link>
                     <Link href={`/situations/${r.id}/trial`} className="btn btn-ghost text-sm">
