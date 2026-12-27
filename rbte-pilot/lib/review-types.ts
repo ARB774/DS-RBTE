@@ -7,6 +7,10 @@ export const creationLabels: Record<string,string> = {
  experience:'Относящийся к ситуации опыт', authority:'Доступные полномочия и границы риска',
  supportLevel:'Требуемый уровень поддержки',
 };
+const immunityCreationFields=new Set(['title','profile','signal']);
+export function creationFieldKeysForProfile(profile:string){
+ return Object.keys(creationLabels).filter(key=>profile==='IMMUNITY'?immunityCreationFields.has(key):profile!=='DILEMMA'||key!=='sensitivity');
+}
 export const fieldLabels:Record<string,string> = Object.fromEntries([
  ...Object.entries(creationLabels).map(([key,label])=>['creation.'+key,label]),
  ...Object.entries(steps).flatMap(([step,def])=>def.fields.map(f=>[step+'.'+f.key,f.label])),

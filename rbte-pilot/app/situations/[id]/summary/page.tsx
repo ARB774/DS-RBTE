@@ -15,6 +15,7 @@ import { steps,stepOrder } from '@/lib/steps';
 import { z } from 'zod';
 import { saveAgentReport } from '@/app/actions/agent-report';
 import { agentReportMaxLength, readAgentReport } from '@/lib/agent-report';
+import { immunityDefinition } from '@/lib/immunity-route';
 export default async function Summary({params}:{params:Promise<{id:string}>}){
  const {id}=await params;if(!z.string().uuid().safeParse(id).success)notFound();
  const situation=await getSituationAction(id);if(!situation)notFound();
@@ -41,12 +42,19 @@ export default async function Summary({params}:{params:Promise<{id:string}>}){
    </details>
   </section>}
   {situation.profile==='DILEMMA'&&<h2 className="text-xl font-bold mb-4">Результат разбора</h2>}
-  <nav className="flex flex-wrap gap-3">{situation.profile==='DILEMMA'?dilemmaSteps.map(([key,label],i)=><Link key={key} href={'/situations/'+id+'/'+key}>{i+1} · {label}</Link>):<><Link href={'/situations/'+id+'/details'}>1 · Описание ситуации</Link>{stepOrder.filter(key=>key!=='actions').map(key=><Link key={key} href={'/situations/'+id+'/'+key}>{steps[key].title}</Link>)}</>}</nav>
+  <nav className="flex flex-wrap gap-3">{situation.profile==='DILEMMA'?dilemmaSteps.map(([key,label],i)=><Link key={key} href={'/situations/'+id+'/'+key}>{i+1} · {label}</Link>):situation.profile==='IMMUNITY'?<><Link href={'/situations/'+id+'/details'}>Описание ситуации</Link><Link href={'/situations/'+id+'/immunity'}>Работа с иммунитетом к изменениям</Link></>:<><Link href={'/situations/'+id+'/details'}>1 · Описание ситуации</Link>{stepOrder.filter(key=>key!=='actions').map(key=><Link key={key} href={'/situations/'+id+'/'+key}>{steps[key].title}</Link>)}</>}</nav>
   {situation.profile==='DILEMMA'?<>
   <p className="my-4">{resume==='summary'?'Все шаги заполнены и проверены.':'Разбор можно продолжить. Сохранённые записи приведены ниже.'}</p>
   {resume!=='summary'&&<Link className="btn btn-primary" href={'/situations/'+id+'/'+resume}>Продолжить разбор →</Link>}
   {dilemmaSteps.slice(1).map(([key,label],i)=>{const d=progress.find(d=>d.step===key);return <details key={key} className="card p-4 my-3"><summary>{i+2} · {label} — {!d?'не заполнено':dilemmaStepStatus(key,d.fields,d.fresh)}</summary><Link className="underline block my-3" href={'/situations/'+id+'/'+key}>Открыть шаг</Link>{definitionFor(key,'DILEMMA')?.fields.map(f=><div className="my-3" key={f.key}><strong>{f.label}</strong><p className="whitespace-pre-wrap">{f.key==='actionRows'?actionRows(d?.fields.actionRows||'').filter(r=>r.text.trim()).map(r=>r.text+' — '+(r.kind==='forced'?'вынужденное':r.kind==='preferred'?'предпочитаемое':'тип не выбран')+(r.selected?' · главное':'')).join('\n'):d?.fields[f.key]||'Не заполнено'}</p></div>)}</details>;})}
-  </>:<><LocalReviewPanel id={id}/><ReviewControl id={id}/></>}
+  </>:situation.profile==='IMMUNITY'?<ImmunitySummary id={id} fields={drafts.find(d=>d.step==='immunity')?.fields}/>:<><LocalReviewPanel id={id}/><ReviewControl id={id}/></>}
   {archivedResult&&<details className="card p-4 my-3"><summary>Архив результата и пересмотра</summary>{definitionFor('result',situation.profile)?.fields.filter(field=>archivedResult.fields[field.key]?.trim()).map(field=><div key={field.key} className="my-3"><strong>{field.label}</strong><p className="whitespace-pre-wrap">{archivedResult.fields[field.key]}</p></div>)}</details>}
  </div>;
+}
+
+function ImmunitySummary({id,fields}:{id:string;fields?:Record<string,string>}){
+ return <section className="mt-6">
+  <div className="flex items-center justify-between gap-3 flex-wrap"><h2 className="text-xl font-bold">Карта и план проверки</h2><Link className="btn btn-primary" href={`/situations/${id}/immunity`}>{fields?'Продолжить работу':'Начать работу'} →</Link></div>
+  {!fields?<p className="mt-4 text-[#6b7280]">Работа с ситуацией ещё не начата.</p>:<div className="grid md:grid-cols-2 gap-4 mt-4">{immunityDefinition.fields.filter(field=>fields[field.key]?.trim()).map(field=><div key={field.key} className="card p-4"><strong>{field.label}</strong><p className="whitespace-pre-wrap mt-2">{fields[field.key]}</p></div>)}</div>}
+ </section>;
 }
