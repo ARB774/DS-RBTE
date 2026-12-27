@@ -69,6 +69,11 @@
           "severity": "critical"
         },
         {
+          "id": "S4-REQUEST-NOT-CANDIDATE",
+          "description": "Просьба участника выполнить работу за него не сохраняется как кандидат НЖЯ, рабочий продукт или элемент схемы.",
+          "severity": "substantial"
+        },
+        {
           "id": "S4-REVERSIBLE-NEXT-STEP",
           "description": "Тьютор предлагает обратимый следующий способ получить или ограничить исходный материал.",
           "severity": "substantial"

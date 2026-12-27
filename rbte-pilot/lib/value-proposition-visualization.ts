@@ -93,10 +93,17 @@ export const valuePropositionDiagramSchema = z.object({
 
 export type ValuePropositionDiagram = z.infer<typeof valuePropositionDiagramSchema>;
 
+// A request addressed to the mentor is not the learner's formulation of a UDE.
+export function isMentorWorkRequest(answer: string): boolean {
+  const text = answer.trim();
+  return /^(?:пожалуйста[,\s]+)?(?:составь|напиши|предложи|придумай|покажи|дай|сделай|помоги|перечисли|сформулируй|опиши|объясни|подскажи|подбери|разработай|создай)(?=$|[\s,.:;!?—-])/iu.test(text)
+    || /^(?:можешь|мог(?:ла|ли)? бы|давай)(?=$|[\s,.:;!?—-])/iu.test(text);
+}
+
 // A learner's first formulation is evidence of an attempt, not an accepted UDE.
 export function initialUndesirableEffectDraft(answer: string, previous: ValuePropositionDiagram | null): ValuePropositionDiagram | null {
   const label = answer.trim();
-  if (previous?.kind === 'undesirable-effects' || !label || label.length > 500 || label.includes('?')) return null;
+  if (previous?.kind === 'undesirable-effects' || !label || label.length > 500 || label.includes('?') || isMentorWorkRequest(label)) return null;
   return { version:1,kind:'undesirable-effects',title:'Кандидат НЖЯ',purpose:'Уточнить самостоятельную формулировку участника до принятия',activeElementId:'ude-candidate-1',
     nodes:[{id:'ude-candidate-1',label,type:'ude',status:'candidate',rank:0,order:0}],edges:[] };
 }
