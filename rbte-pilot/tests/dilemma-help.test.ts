@@ -9,7 +9,7 @@ const methodSource={
  origin:'verified-cache' as const,fetchedAt:'2026-11-22',excerptSha256:'b'.repeat(64),
 };
 const beliefSource={...methodSource,id:'TOC.M.004',repo:'Victor57618/Pack-TOC',path:'thinking-processes/methods/TOC.M.004.md',text:'Проверь, что исходное предположение является утверждением о реальности и замыкает связь X + P → Y.'};
-const input={step:'logic',stepTitle:'4 · Проверка связей',question:'Напомни правила этого шага',history:[],situation:{signal:'Выбор способа работы',task:'',desiredChange:''},currentFields:{ab:'Да',abReason:'Потому что…'},workflowSteps:[{step:'assumptions',stepTitle:'5 · Предположения',fields:{ab:'Каждый новый конкурент забирает часть продаж'}}]};
+const input={step:'logic',stepTitle:'4 · Проверка связей',question:'Напомни правила этого шага',history:[{role:'user' as const,content:'Ранее я уже объяснил связь',step:'cloud'}],situation:{signal:'Выбор способа работы',task:'',desiredChange:''},currentFields:{ab:'Да',abReason:'Потому что…'},workflowSteps:[{step:'assumptions',stepTitle:'5 · Предположения',fields:{ab:'Каждый новый конкурент забирает часть продаж'}}]};
 
 test('separate assistant window answers from MCP evidence without checking or changing the step',async()=>{
  let body:any;
@@ -25,6 +25,8 @@ test('separate assistant window answers from MCP evidence without checking or ch
  assert.equal(sent.question,input.question);
  assert.equal(sent.currentFields.abReason,'Потому что…');
  assert.equal(sent.workflowSteps[0].fields.ab,'Каждый новый конкурент забирает часть продаж');
+ assert.equal(sent.history[0].content,'Ранее я уже объяснил связь');
+ assert.match(body.instructions,/История диалога восстанавливается сервером/);
  assert.equal(sent.methodEvidence[0].id,methodSource.id);
  assert.deepEqual(result.sourceIds,[methodSource.id]);
 });
@@ -109,9 +111,12 @@ test('assistant window is an independent interface channel',async()=>{
  assert.doesNotMatch(action,/stepDrafts|persistDraft|recordWorkflowRevision|reviewLimits/);
  assert.match(action,/const \{situation,drafts\}=await ownedWorkflow/);
  assert.match(action,/workflowSteps=drafts/);
+ assert.match(action,/readWorkflowDialogue/);
+ assert.match(action,/loadDilemmaAssistantHistory/);
+ assert.match(panel,/Восстанавливаю историю этой ситуации/);
  assert.match(action,/на подключённом аккаунте OpenAI API закончились средства/);
  assert.match(spec,/### 6\.9\. Справочный диалог с помощником/);
  assert.match(spec,/каждую непустую формулировку по `TOC\.M\.004`/);
  assert.match(spec,/не запускает и не завершает проверку шага/);
- assert.match(spec,/### Сценарий 16\. Диалог с помощником не меняет рабочий шаг/);
+ assert.match(spec,/### Сценарий 11\. Диалог с помощником не меняет рабочий шаг/);
 });

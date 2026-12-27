@@ -3,7 +3,7 @@ import { useEffect,useId,useRef,useState } from 'react';
 
 type Box={left:number;right:number;top:number;bottom:number;cx:number;cy:number};
 
-export function SolutionDiagram({goal,conditionB,conditionC,solution,reasonB,reasonC,bChanged,cChanged}:{goal:string;conditionB:string;conditionC:string;solution:string;reasonB:string;reasonC:string;bChanged:boolean;cChanged:boolean}){
+export function SolutionDiagram({goal,conditionB,conditionC,solution,additionalSolution='',reasonB,reasonC,bChanged,cChanged}:{goal:string;conditionB:string;conditionC:string;solution:string;additionalSolution?:string;reasonB:string;reasonC:string;bChanged:boolean;cChanged:boolean}){
  const root=useRef<HTMLDivElement>(null);
  const markerId=useId().replace(/:/g,'');
  const [edges,setEdges]=useState<string[]>([]);
@@ -21,7 +21,7 @@ export function SolutionDiagram({goal,conditionB,conditionC,solution,reasonB,rea
    ]);
   };
   const observer=new ResizeObserver(update);observer.observe(container);container.querySelectorAll('[data-solution-node]').forEach(element=>observer.observe(element));update();return()=>observer.disconnect();
- },[goal,conditionB,conditionC,solution]);
+ },[goal,conditionB,conditionC,solution,additionalSolution]);
  const bName=bChanged?'B*':'B',cName=cChanged?'C*':'C';
  return <section className="solution-view card p-6 space-y-5" aria-label="Схема решения D*">
   <div><h3 className="font-bold">Схема выбранного решения</h3><p className="text-sm text-slate-700">Показаны актуальные необходимые условия и причины, по которым решение D* должно их обеспечить.</p></div>
@@ -30,7 +30,7 @@ export function SolutionDiagram({goal,conditionB,conditionC,solution,reasonB,rea
    <div data-solution-node="A" className="cloud-node cloud-A"><strong>A · Общая цель</strong><span>{goal||'Общая цель пока не записана'}</span></div>
    <div data-solution-node="B" className="cloud-node cloud-B"><strong>{bName} · Необходимое условие</strong><span>{conditionB||`${bName} пока не сформулировано`}</span></div>
    <div data-solution-node="C" className="cloud-node cloud-C"><strong>{cName} · Необходимое условие</strong><span>{conditionC||`${cName} пока не сформулировано`}</span></div>
-   <div data-solution-node="Dstar" className="cloud-node solution-Dstar"><strong>D* · Решение</strong><span>{solution||'Решение пока не выбрано'}</span></div>
+   <div data-solution-node="Dstar" className="cloud-node solution-Dstar"><strong>D* · Общее решение</strong><span>{solution||'Решение пока не выбрано'}{additionalSolution&&<><b className="block my-2">И</b>{additionalSolution}</>}</span></div>
   </div>
   <div className="solution-reasons" aria-label="Причины действия решения">
    <div><strong>D* → {bName}</strong><p>{reasonB||`Причина, по которой D* приводит к ${bName}, пока не записана.`}</p></div>

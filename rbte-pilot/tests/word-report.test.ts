@@ -1,17 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { strFromU8,unzipSync } from 'fflate';
-import { buildWordReport,wordReportContentDisposition,wordReportFileName } from '../lib/word-report';
+import { buildWordReport,wordReportContentDisposition,wordReportFileName,type WordReportDraft } from '../lib/word-report';
+import { contextOf,hashBasis } from '../lib/workflow-store';
 
 test('Word report contains accepted situation content and hides service fields',async()=>{
- const buffer=await buildWordReport({title:'Запуск / нового продукта',profile:'DILEMMA',signal:'Команда выбирает способ разработки',task:'Выпустить продукт вовремя'},[
- {step:'actions',fields:{actionRows:JSON.stringify([{text:'Работать без ИИ',kind:'forced',selected:true},{text:'Использовать ИИ',kind:'preferred',selected:true}])}},
+ const situation={title:'Запуск / нового продукта',profile:'DILEMMA',signal:'Команда выбирает способ разработки',task:'Выпустить продукт вовремя'};
+ const drafts:WordReportDraft[]=[
+  {step:'actions',fields:{actionRows:JSON.stringify([{text:'Работать без ИИ',kind:'forced',selected:true},{text:'Использовать ИИ',kind:'preferred',selected:true}])}},
   {step:'cloud',fields:{goal:'Выпустить продукт вовремя',needA:'Сохранить безопасность разработки',needB:'Ускорить разработку',actionA:'Разрабатывать без ИИ',actionB:'Использовать ИИ'}},
   {step:'assumptions',fields:{ab:'Безопасность разработки обязательна'}},
   {step:'assumption-check',fields:{injections:JSON.stringify({ab:'Защитить бизнес скоростью выхода'}),routeVersion:'internal'}},
   {step:'decision',fields:{selected:'["ab"]',finalInjection:'Использовать ИИ в защищённом контуре',reason:'Сохраняет скорость и контроль',conditionB:'Сохранить безопасность бизнеса',ensureB:'Защищённый контур не передаёт код наружу',ensureC:'ИИ ускоряет подготовку и тестирование'}},
+  {step:'negative-branch',fields:{condition:'Нет активных продаж',mechanism:'Доработки сами не приводят клиентов',harm:'Продажи не вырастут',protection:'Действующий способ привлечения клиентов'}},
   {step:'result',fields:{outcome:'Сотрудники согласились с решением',next:'Продолжать применять D*',__check:'internal'}},
- ]);
+ ];
+ const negativeBranch=drafts.find(draft=>draft.step==='negative-branch')!;
+ negativeBranch.fields.__basis=hashBasis('negative-branch',situation.profile,contextOf(situation),drafts);
+ const buffer=await buildWordReport(situation,drafts);
  assert.equal(buffer.subarray(0,2).toString(),'PK');
  const files=unzipSync(new Uint8Array(buffer));
  const documentXml=strFromU8(files['word/document.xml']);
@@ -21,10 +27,35 @@ test('Word report contains accepted situation content and hides service fields',
  assert.match(documentXml,/Сотрудники согласились с решением/u);
  assert.doesNotMatch(documentXml,/routeVersion|__check|internal/u);
  assert.doesNotMatch(documentXml,/w:pageBreakBefore/u);
- const diagrams=Object.entries(files).filter(([path])=>path.startsWith('word/media/')&&path.endsWith('.svg')).map(([,data])=>strFromU8(data));
+ const rawDiagrams=Object.entries(files).filter(([path])=>path.startsWith('word/media/')&&path.endsWith('.svg')).map(([,data])=>strFromU8(data));
+ const diagrams=rawDiagrams.map(svg=>svg.replace(/<\/tspan><tspan [^>]+>/gu,' '));
  assert.equal(diagrams.length,2);
  assert.ok(diagrams.some(svg=>svg.includes('A · Общая цель')&&svg.includes('D′ · Предпочитаемое')&&svg.includes('конфликт')));
- assert.ok(diagrams.some(svg=>svg.includes('D* · Решение')&&svg.includes('B* · Новое условие')&&svg.includes('Почему D* приводит к B*')));
+ const solutionSvg=diagrams.find(svg=>svg.includes('D* · Общее решение'));
+ assert.ok(solutionSvg);
+ assert.match(solutionSvg,/Использовать ИИ в защищённом/u);
+ assert.match(solutionSvg,/Действующий способ привлечения/u);
+ const rawSolutionSvg=rawDiagrams.find(svg=>svg.includes('D* · Общее решение'));
+ assert.ok(rawSolutionSvg);
+ assert.match(rawSolutionSvg,/>И<\/tspan>/u);
+ assert.match(solutionSvg,/B\* · Новое условие/u);
+ assert.match(solutionSvg,/Почему D\* приводит к B\*/u);
+ assert.doesNotMatch(solutionSvg,/Дополнительная инъекция/u);
+});
+
+test('Word report excludes a stale auxiliary injection from the combined solution',async()=>{
+ const situation={title:'Проверка актуальности',profile:'DILEMMA',signal:'Изменился выбор'};
+ const drafts:WordReportDraft[]=[
+  {step:'cloud',fields:{goal:'Достичь цели',needA:'Сохранить B',needB:'Сохранить C',actionA:'D',actionB:'D′'}},
+  {step:'decision',fields:{selected:'[]',finalInjection:'Новое основное решение',ensureB:'Обеспечивает B',ensureC:'Обеспечивает C'}},
+  {step:'negative-branch',fields:{condition:'Условие',mechanism:'Механизм',harm:'Последствие',protection:'Устаревшая вспомогательная инъекция',__basis:'content-v1:stale'}},
+ ];
+ const buffer=await buildWordReport(situation,drafts);
+ const files=unzipSync(new Uint8Array(buffer));
+ const diagrams=Object.entries(files).filter(([path])=>path.startsWith('word/media/')&&path.endsWith('.svg')).map(([,data])=>strFromU8(data));
+ const solutionSvg=diagrams.find(svg=>svg.includes('D* · Решение'));
+ assert.ok(solutionSvg);
+ assert.doesNotMatch(solutionSvg,/Устаревшая вспомогательная инъекция/u);
 });
 
 test('all cloud profiles embed their own labels and a usable image for saved drafts',async()=>{
