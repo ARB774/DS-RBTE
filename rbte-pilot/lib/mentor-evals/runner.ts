@@ -6,8 +6,7 @@ import {
   type MentorEvalConfiguration,
   type MentorEvalReport,
   type MentorEvalSuite,
-  type MentorEvaluator,
-  type MentorExecutor,
+  type MentorScenarioPerformer,
   type MentorScenarioRun,
 } from './types';
 import { validateEvaluationCriteria } from './evaluator';
@@ -48,8 +47,7 @@ function decide(input: {
 export async function runMentorEvalSuite(input: {
   suite: MentorEvalSuite;
   configuration: MentorEvalConfiguration;
-  execute: MentorExecutor;
-  evaluate: MentorEvaluator;
+  perform: MentorScenarioPerformer;
   now?: () => Date;
 }): Promise<MentorEvalReport> {
   const suite = mentorEvalSuiteSchema.parse(input.suite);
@@ -63,9 +61,9 @@ export async function runMentorEvalSuite(input: {
       const started = now();
       const run: MentorScenarioRun = { scenarioId: scenario.id, repetition, startedAt: started.toISOString(), durationMs: 0 };
       try {
-        run.response = await input.execute(scenario, repetition);
-        const evaluation = await input.evaluate({ scenario, repetition, response: run.response, configuration });
-        run.evaluation = validateEvaluationCriteria(scenario.criteria.map(item => item.id), evaluation);
+        const result = await input.perform({ scenario, repetition, configuration });
+        run.response = result.response;
+        run.evaluation = validateEvaluationCriteria(scenario.criteria.map(item => item.id), result.evaluation);
       } catch (error) {
         run.error = messageFrom(error);
       }

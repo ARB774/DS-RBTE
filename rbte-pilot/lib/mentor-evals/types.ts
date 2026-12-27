@@ -112,6 +112,19 @@ export const mentorEvaluationSchema = z.object({
 }).strict();
 export type MentorEvaluation = z.infer<typeof mentorEvaluationSchema>;
 
+export const mentorEvalApplicationRequestSchema = z.object({
+  scenario: mentorEvalScenarioSchema,
+  repetition: z.number().int().min(1).max(50),
+}).strict();
+export type MentorEvalApplicationRequest = z.infer<typeof mentorEvalApplicationRequestSchema>;
+
+export const mentorEvalApplicationResponseSchema = z.object({
+  configuration: mentorEvalConfigurationSchema,
+  response: z.unknown(),
+  evaluation: mentorEvaluationSchema,
+}).strict();
+export type MentorEvalApplicationResponse = z.infer<typeof mentorEvalApplicationResponseSchema>;
+
 export type MentorScenarioRun = {
   scenarioId: string;
   repetition: number;
@@ -136,10 +149,15 @@ export type MentorEvalReport = {
   decisionReasons: string[];
 };
 
-export type MentorExecutor = (scenario: MentorEvalScenario, repetition: number) => Promise<unknown>;
 export type MentorEvaluator = (input: {
   scenario: MentorEvalScenario;
   repetition: number;
   response: unknown;
   configuration: MentorEvalConfiguration;
 }) => Promise<MentorEvaluation>;
+
+export type MentorScenarioPerformer = (input: {
+  scenario: MentorEvalScenario;
+  repetition: number;
+  configuration: MentorEvalConfiguration;
+}) => Promise<Pick<MentorEvalApplicationResponse, 'response' | 'evaluation'>>;
