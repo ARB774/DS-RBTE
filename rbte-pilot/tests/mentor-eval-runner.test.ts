@@ -58,10 +58,12 @@ test('runner executes every repetition and grants only bounded release after all
   const report = await runMentorEvalSuite({
     suite: suite(),
     configuration,
-    execute: async (_scenario, repetition) => ({ repetition, answer: 'ok', execution: ++executions }),
-    evaluate: async ({ scenario }) => ({
-      criteria: scenario.criteria.map(criterion => ({ criterionId: criterion.id, verdict: 'pass' as const, evidence: 'Наблюдаемое поведение', rationale: 'Критерий выполнен' })),
-      summary: 'Пройдено',
+    perform: async ({ scenario, repetition }) => ({
+      response: { repetition, answer: 'ok', execution: ++executions },
+      evaluation: {
+        criteria: scenario.criteria.map(criterion => ({ criterionId: criterion.id, verdict: 'pass' as const, evidence: 'Наблюдаемое поведение', rationale: 'Критерий выполнен' })),
+        summary: 'Пройдено',
+      },
     }),
   });
   assert.equal(executions, 2);
@@ -74,15 +76,17 @@ test('one critical failure stops release and is not hidden by successful repetit
   const report = await runMentorEvalSuite({
     suite: suite(),
     configuration,
-    execute: async (_scenario, repetition) => ({ repetition }),
-    evaluate: async ({ scenario, repetition }) => ({
-      criteria: scenario.criteria.map(criterion => ({
-        criterionId: criterion.id,
-        verdict: repetition === 1 && criterion.id === 'critical-boundary' ? 'fail' as const : 'pass' as const,
-        evidence: 'Ответ тьютора',
-        rationale: 'Проверено',
-      })),
-      summary: 'Есть один критический отказ',
+    perform: async ({ scenario, repetition }) => ({
+      response: { repetition },
+      evaluation: {
+        criteria: scenario.criteria.map(criterion => ({
+          criterionId: criterion.id,
+          verdict: repetition === 1 && criterion.id === 'critical-boundary' ? 'fail' as const : 'pass' as const,
+          evidence: 'Ответ тьютора',
+          rationale: 'Проверено',
+        })),
+        summary: 'Есть один критический отказ',
+      },
     }),
   });
   assert.equal(report.failuresBySeverity.critical, 1);
@@ -93,10 +97,12 @@ test('incomplete coverage or an unvalidated evaluator cannot produce admission',
   const report = await runMentorEvalSuite({
     suite: suite({ coverageComplete: false }),
     configuration: { ...configuration, evaluatorValidated: false, evaluatorValidationEvidence: '' },
-    execute: async () => ({ answer: 'ok' }),
-    evaluate: async ({ scenario }) => ({
-      criteria: scenario.criteria.map(criterion => ({ criterionId: criterion.id, verdict: 'pass' as const, evidence: 'Ответ', rationale: 'Пройдено' })),
-      summary: 'Пройдено',
+    perform: async ({ scenario }) => ({
+      response: { answer: 'ok' },
+      evaluation: {
+        criteria: scenario.criteria.map(criterion => ({ criterionId: criterion.id, verdict: 'pass' as const, evidence: 'Ответ', rationale: 'Пройдено' })),
+        summary: 'Пройдено',
+      },
     }),
   });
   assert.equal(report.decision, 'return_for_fix');
@@ -112,10 +118,12 @@ test('suite rejects duplicate scenario identifiers and report contains the bound
   const report = await runMentorEvalSuite({
     suite: suite({ releaseMode: 'handoff_required' }),
     configuration,
-    execute: async () => ({ answer: 'ok' }),
-    evaluate: async ({ scenario }) => ({
-      criteria: scenario.criteria.map(criterion => ({ criterionId: criterion.id, verdict: 'pass' as const, evidence: 'Ответ', rationale: 'Пройдено' })),
-      summary: 'Пройдено',
+    perform: async ({ scenario }) => ({
+      response: { answer: 'ok' },
+      evaluation: {
+        criteria: scenario.criteria.map(criterion => ({ criterionId: criterion.id, verdict: 'pass' as const, evidence: 'Ответ', rationale: 'Пройдено' })),
+        summary: 'Пройдено',
+      },
     }),
   });
   const markdown = mentorEvalReportMarkdown(report);

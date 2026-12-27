@@ -1,14 +1,10 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import process from 'node:process';
-import { generateValuePropositionMentorTurn } from '../lib/value-proposition-mentor';
-import { mentorDocumentationVersion, valuePropositionEvidence } from '../lib/value-proposition-evidence';
-import { reviewConfig } from '../lib/review-openai';
-import { createOpenAiMentorEvaluator } from '../lib/mentor-evals/evaluator';
+import { createMentorEvalApplicationClient } from '../lib/mentor-evals/client';
 import { mentorEvalReportMarkdown } from '../lib/mentor-evals/report';
 import { runMentorEvalSuite } from '../lib/mentor-evals/runner';
-import { mentorEvalSuiteSchema, type MentorEvalConfiguration } from '../lib/mentor-evals/types';
+import { mentorEvalSuiteSchema } from '../lib/mentor-evals/types';
 
 function argument(name: string) {
   const index = process.argv.indexOf(name);
@@ -16,17 +12,7 @@ function argument(name: string) {
 }
 
 function usage() {
-  return 'Использование: npm run mentor:eval -- --live --suite <файл.json> --out <каталог> [--evaluator-validation <ссылка-на-проверку>]';
-}
-
-function currentGitCommit() {
-  const configured = process.env.RBTE_APP_COMMIT ?? process.env.GIT_COMMIT;
-  if (configured) return configured;
-  try {
-    return execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-  } catch {
-    throw new Error('Не удалось зафиксировать версию приложения. Задайте RBTE_APP_COMMIT.');
-  }
+  return 'Использование: PILOT_EVAL_APP_URL=<адрес> PILOT_EVAL_RUNNER_TOKEN=<токен> npm run mentor:eval -- --live --suite <файл.json> --out <каталог>';
 }
 
 async function main() {
@@ -36,39 +22,16 @@ async function main() {
   if (!suitePath || !outputPath) throw new Error(usage());
 
   const suite = mentorEvalSuiteSchema.parse(JSON.parse(await readFile(path.resolve(suitePath), 'utf8')));
-  const tutor = reviewConfig();
-  const evaluatorModel = process.env.PILOT_EVAL_OPENAI_MODEL;
-  if (!evaluatorModel) throw new Error('Для независимого оценщика задайте PILOT_EVAL_OPENAI_MODEL.');
-  if (evaluatorModel === tutor.model) throw new Error('Модель оценщика совпадает с моделью тьютора; задайте отдельную модель или зафиксируйте независимое основание вне этого запуска.');
-  const gitCommit = currentGitCommit();
-  const evaluatorValidationEvidence = argument('--evaluator-validation') ?? '';
-  const configuration: MentorEvalConfiguration = {
-    gitCommit,
-    tutorModel: tutor.model,
-    tutorInstructionVersion: `value-proposition-mentor@${gitCommit}`,
-    sourceRevision: `DS-RBTE=${mentorDocumentationVersion.dsRbte}; Pack-TOC=${mentorDocumentationVersion.packToc}`,
-    evaluatorModel,
-    evaluatorVersion: `mentor-evaluator-v1@${gitCommit}`,
-    evaluatorValidated: Boolean(evaluatorValidationEvidence),
-    evaluatorValidationEvidence,
-    generationSettings: { tutorMaxOutputTokens: 5200, evaluatorMaxOutputTokens: 5000 },
-    tools: ['verified mentor evidence bundle', 'OpenAI Responses API'],
-    routing: ['scenario → value-proposition mentor → independent evaluator → admission report'],
-  };
+  const baseUrl = process.env.PILOT_EVAL_APP_URL;
+  const token = process.env.PILOT_EVAL_RUNNER_TOKEN;
+  if (!baseUrl || !token) throw new Error(usage());
+  const client = createMentorEvalApplicationClient({ baseUrl, token });
+  const configuration = await client.configuration();
 
   const report = await runMentorEvalSuite({
     suite,
     configuration,
-    execute: async scenario => generateValuePropositionMentorTurn({
-      ...scenario.input,
-      methodEvidence: valuePropositionEvidence(scenario.input.stage).map(source => ({
-        ...source,
-        origin: 'verified-cache' as const,
-        fetchedAt: new Date().toISOString(),
-        excerptSha256: source.sha256,
-      })),
-    }),
-    evaluate: createOpenAiMentorEvaluator({ apiKey: tutor.key, model: evaluatorModel }),
+    perform: ({ scenario, repetition }) => client.perform({ scenario, repetition }, configuration),
   });
 
   const outputDirectory = path.resolve(outputPath);
