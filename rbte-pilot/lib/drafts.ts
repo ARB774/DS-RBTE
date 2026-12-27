@@ -1,12 +1,18 @@
 import { and, eq } from 'drizzle-orm';
 import { situations, stepDrafts } from '@/db/schema';
-import { parseStepFields } from './steps';
+import { logicLinkKeys,parseStepFields } from './steps';
 import { recordWorkflowRevision } from './workflow-store';
 import { checkStep } from './workflow-check';
 import { hashBasis,contextOf } from './workflow-store';
 import { dilemmaCloudFlow } from './dilemma-cloud-flow';
 import { MANUAL_CLOUD_VERSION } from './cloud-entry';
 import { priorDilemmaReview } from './dilemma-review';
+function allDilemmaAssumptionsReviewed(fields:Record<string,string>){
+ try{
+  const reviews=JSON.parse(fields.__assumptionReviews||'{}') as Record<string,unknown>;
+  return logicLinkKeys.every(key=>Boolean(fields[key]?.trim())&&reviews[key]===fields[key].trim());
+ }catch{return false;}
+}
 // The caller must derive userId from authenticated portal identity.
 export async function persistDraft(database: any, userId: string, situationId: string, step: string, version: number, input: Record<string,unknown>, draftOnly=false) {
  if(step==='result')throw new Error('Проверьте поля: шаг перенесён в архив.');
@@ -16,6 +22,7 @@ export async function persistDraft(database: any, userId: string, situationId: s
   const [owner]=await tx.select().from(situations).where(and(eq(situations.id,situationId),eq(situations.creatorId,userId))).limit(1).for('update');
   if (!owner || owner.locked) throw new Error('Ситуация недоступна');
   const fields=parseStepFields(step,input,owner.profile);
+  if(owner.profile==='DILEMMA'&&step==='assumptions'&&!draftOnly&&!allDilemmaAssumptionsReviewed(fields))throw new Error('Проверьте каждое исходное предположение с помощником');
   if(step==='cloud')fields.__cloudEntry=MANUAL_CLOUD_VERSION;
   const drafts=await tx.select().from(stepDrafts).where(eq(stepDrafts.situationId,situationId));
   if(owner.profile==='DILEMMA'&&['actions','cloud','trial','result'].includes(step)){

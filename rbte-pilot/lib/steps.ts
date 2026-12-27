@@ -12,8 +12,8 @@ export function readSelectedDecisionKeys(value:string|undefined){
  try{const parsed:unknown=JSON.parse(value||'[]');return Array.isArray(parsed)?parsed.filter((key):key is string=>typeof key==='string'):[];}catch{return [];}
 }
 export function personalDecisionConditionLabel(field:'ensureB'|'ensureC',selectedKeys:string[]){
- const isB=field==='ensureB',replaced=selectedKeys.includes(isB?'ab':'ac'),condition=isB?'B':'C';
- return `Почему решение D* приводит к необходимому условию ${condition}${replaced?'*':''}?`;
+ const isB=field==='ensureB',replaced=selectedKeys.some(key=>dilemmaAssumptionLinkKey(key)===(isB?'ab':'ac')),condition=isB?'B':'C';
+ return `Обоснование связи D* → ${condition}${replaced?'*':''}`;
 }
 const legacySteps: Record<string, StepDefinition> = {
  explore: { title: '4.2 · Исследование', fields: [
@@ -62,6 +62,14 @@ const choice=(key:string,label:string,options:string[],profiles?:string[]):Field
 const regular=['DILEMMA','CONFLICT','LT_CLOUD'];
 const verdict=['Не проверено','Да','Нужно уточнить','Не знаю'];
 export const logicLinkKeys=['ab','bd','ac','cd','conflict','dc','db'] as const;
+export type DilemmaLogicLinkKey=(typeof logicLinkKeys)[number];
+export function splitDilemmaAssumptions(value:string|undefined):string[]{
+ return (value||'').split(/\r?\n+/u).map(item=>item.trim()).filter(Boolean);
+}
+export function dilemmaAssumptionKey(linkKey:string,index:number){return index===0?linkKey:`${linkKey}__${index+1}`;}
+export function dilemmaAssumptionLinkKey(key:string):DilemmaLogicLinkKey|undefined{
+ return logicLinkKeys.find(linkKey=>key===linkKey||key.startsWith(linkKey+'__'));
+}
 export const assumptionLabels:Record<string,string>={ab:'A–B: почему для A необходимо B?',ac:'A–C: почему для A необходимо C?',bd:'B–D: почему без D нельзя обеспечить B?',cd:'C–D′: почему для C вы предпринимаете D′?',conflict:'D–D′: почему эти действия несовместимы?'};
 const dilemmaAssumptionLabels:Record<(typeof logicLinkKeys)[number],string>={ab:'A–B · Исходное предположение',bd:'B–D · Исходное предположение',ac:'A–C · Исходное предположение',cd:'C–D′ · Исходное предположение',conflict:'D–D′ · Исходное предположение несовместимости',dc:'D–C · Исходное предположение угрозы',db:'D′–B · Исходное предположение угрозы'};
 export function seedDilemmaAssumptions(initial:Record<string,string>,logic:Record<string,string>):Record<string,string>{
@@ -114,31 +122,37 @@ export function definitionFor(step:string,profile:string):StepDefinition|undefin
  const p=profile as Profile;
  const sourceFields=step==='assumptions'&&profile==='DILEMMA'
   ?logicLinkKeys.map(key=>text(key,dilemmaAssumptionLabels[key]))
-  :step==='assumption-check'&&profile==='DILEMMA'
+   :step==='assumption-check'&&profile==='DILEMMA'
    ?[
     {...text('injections','Принятые решения для предположений'),required:false},
     {...text('assumptionKeys','Список предположений в работе'),required:false},
    {...text('routeVersion','Версия маршрута работы с предположениями'),required:false},
    ]
+   :step==='negative-branch'&&profile==='DILEMMA'
+    ?[
+     text('condition','Условие возникновения риска'),
+     text('mechanism','Механизм возникновения последствия'),
+     text('harm','Нежелательное последствие'),
+     text('protection','Защитное изменение решения'),
+    ]
    :step==='trial'&&profile==='DILEMMA'
     ?[
-     choice('stage','Что сейчас происходит с выбранным решением D*?',['Не выбрано','Действие уже выполнено','Готовлю ближайшее выполнение','Сначала нужно изменить условия']),
-     text('situationAction','В какой ближайшей реальной ситуации и что именно вы сделаете?'),
-     text('expectation','По каким наблюдениям вы поймёте, подтверждается прежнее основание или выбранное решение D*?'),
-     choice('riskLevel','Есть ли в этом действии существенный риск?',['Не выбрано','Существенного риска не вижу','Есть ограниченный риск']),
-     {...text('riskBoundary','Какой риск допустим и при каком наблюдаемом признаке действие нужно остановить?'),required:false},
-     {...text('conditionChange','Какое условие необходимо изменить до выполнения D*?'),required:false},
+     choice('stage','Состояние решения D*',['Не выбрано','Действие уже выполнено','Готовлю ближайшее выполнение','Сначала нужно изменить условия']),
+     text('situationAction','Ближайшая реальная ситуация и действие'),
+     text('expectation','Ожидаемые наблюдения'),
+     choice('riskLevel','Уровень риска',['Не выбрано','Существенного риска не вижу','Есть ограниченный риск']),
+     {...text('riskBoundary','Допустимый риск и условие остановки'),required:false},
+     {...text('conditionChange','Условие до выполнения D*'),required:false},
    ]
    :step==='result'&&profile==='DILEMMA'
     ?[
-     text('outcome','Что произошло после применения D*?'),
-     choice('next','Что вы решили делать дальше?',['Не выбрано','Продолжать применять D*','Изменить D*','Вернуться к выбору решения','Нужны дополнительные наблюдения']),
+     text('outcome','Результат применения D*'),
+     choice('next','Следующее решение',['Не выбрано','Продолжать применять D*','Изменить D*','Вернуться к выбору решения','Нужны дополнительные наблюдения']),
     ]
    :step==='decision'&&profile==='DILEMMA'
     ?[
      text('selected','Выбранные решения-кандидаты'),
      text('finalInjection','Выбранное решение или комбинация решений'),
-     text('reason','Почему выбрано это решение или сочетание?'),
      {...text('conditionB','Новое необходимое условие B*'),required:false},
      text('ensureB',personalDecisionConditionLabel('ensureB',[])),
      {...text('conditionC','Новое необходимое условие C*'),required:false},
@@ -159,6 +173,16 @@ export function definitionFor(step:string,profile:string):StepDefinition|undefin
  })};
 }
 export const legacyExplore=legacySteps.explore;
+function normalizeAssumptionReviews(value:unknown){
+ if(typeof value!=='string'||value.length>32000)throw new Error('Проверьте отметки проверки предположений');
+ try{
+  const parsed:unknown=JSON.parse(value);
+  if(!parsed||Array.isArray(parsed)||typeof parsed!=='object')throw new Error();
+  const entries=Object.entries(parsed);
+  if(entries.length>logicLinkKeys.length||entries.some(([key,text])=>!logicLinkKeys.includes(key as DilemmaLogicLinkKey)||typeof text!=='string'||!text.trim()||text.length>4000))throw new Error();
+  return JSON.stringify(Object.fromEntries(entries));
+ }catch{throw new Error('Проверьте отметки проверки предположений');}
+}
 export function parseStepFields(step: string, input: Record<string, unknown>, profile?:string): Record<string,string> {
  const definition = step==='explore'?legacyExplore:profile?definitionFor(step,profile):Object.hasOwn(steps,step)?steps[step]:undefined;
  if (!definition) throw new Error('Неизвестный шаг');
@@ -170,6 +194,7 @@ export function parseStepFields(step: string, input: Record<string, unknown>, pr
    result[field.key]=value;
   }
   if(step==='cloud'&&profile==='DILEMMA'&&input.reviewReplies!==undefined)result.reviewReplies=normalizeDilemmaReviewReplies(input.reviewReplies);
+ if(step==='assumptions'&&profile==='DILEMMA'&&input.__assumptionReviews!==undefined)result.__assumptionReviews=normalizeAssumptionReviews(input.__assumptionReviews);
  if (JSON.stringify(result).length>60000) throw new Error('Слишком большой объём данных');
  return result;
 }

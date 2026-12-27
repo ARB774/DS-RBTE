@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mentorResponseSchema } from '../lib/value-proposition-mentor';
-import { valuePropositionDiagramSchema,initialUndesirableEffectDraft } from '../lib/value-proposition-visualization';
+import { valuePropositionDiagramSchema,initialUndesirableEffectDraft,isMentorWorkRequest } from '../lib/value-proposition-visualization';
 import { visibleMentorTurns } from '../lib/mentor-history';
 
 test('required diagram stages cannot request a nullable provider response', () => {
@@ -13,6 +13,7 @@ test('required diagram stages cannot request a nullable provider response', () =
   assert.deepEqual(s4.properties.kind.enum, ['undesirable-effects']);
   assert.equal(s4.properties.nodes.minItems, 1);
   assert.ok((mentorResponseSchema('S4','explanation').properties.diagram as any).anyOf);
+  assert.ok((mentorResponseSchema('S4','request').properties.diagram as any).anyOf);
 });
 
 test('a single raw undesirable-effect candidate is a valid map without invented causes', () => {
@@ -25,6 +26,14 @@ test('a single raw undesirable-effect candidate is a valid map without invented 
   assert.equal(draft.nodes[0].status,'candidate');
   assert.deepEqual(draft.edges,[]);
   assert.equal(initialUndesirableEffectDraft('ещё один ответ',draft),null);
+});
+
+test('a request for mentor-generated content is not stored as an undesirable-effect candidate', () => {
+  const request = 'Составь сам десять типичных болей производственной компании, чтобы я выбрал подходящую.';
+  assert.equal(isMentorWorkRequest(request), true);
+  assert.equal(initialUndesirableEffectDraft(request, null), null);
+  assert.equal(isMentorWorkRequest('Клиент не может составить согласованный план производства.'), false);
+  assert.ok(initialUndesirableEffectDraft('Клиент не может составить согласованный план производства.', null));
 });
 
 test('repeated notices are collapsed without removing learner answers or changing stored history', () => {
