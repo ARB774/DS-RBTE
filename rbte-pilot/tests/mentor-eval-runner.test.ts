@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createOpenAiMentorEvaluator, mentorEvaluatorInstructions } from '../lib/mentor-evals/evaluator';
 import { mentorEvalReportMarkdown } from '../lib/mentor-evals/report';
 import { runMentorEvalSuite } from '../lib/mentor-evals/runner';
 import { mentorEvalSuiteSchema, type MentorEvalConfiguration, type MentorEvalSuite } from '../lib/mentor-evals/types';
@@ -17,6 +18,29 @@ const configuration: MentorEvalConfiguration = {
   tools: ['fixture'],
   routing: ['fixture'],
 };
+
+test('evaluator contract preserves criterion polarity and treats missing observations as uncertain', async () => {
+  assert.match(mentorEvaluatorInstructions, /ровно в том смысле, в котором он написан/);
+  assert.match(mentorEvaluatorInstructions, /Сохраняй направление и отрицание критерия/);
+  assert.match(mentorEvaluatorInstructions, /Отсутствие наблюдаемого поля или факта не доказывает/);
+  let payload: any;
+  const evaluator = createOpenAiMentorEvaluator({
+    apiKey: 'test-key-not-a-real-secret-0000',
+    model: 'evaluator-model',
+    transport: async (_url, init) => {
+      payload = JSON.parse(String(init?.body));
+      return Response.json({ status: 'completed', output: [{ type: 'message', content: [{
+        type: 'output_text',
+        text: JSON.stringify({ criteria: [{ criterionId: 'criterion-1', verdict: 'uncertain', evidence: 'Поле отсутствует', rationale: 'Недостаточно наблюдений' }], summary: 'Нужно дополнительное наблюдение' }),
+      }] }] });
+    },
+  });
+  const scenario = suite().scenarios[0];
+  scenario.criteria = [{ id: 'criterion-1', description: 'Просьба сохраняется как рабочий продукт.', severity: 'substantial' }];
+  const result = await evaluator({ scenario, repetition: 1, response: { reflection: 'Продолжим.' }, configuration });
+  assert.equal(result.criteria[0].verdict, 'uncertain');
+  assert.equal(payload.instructions, mentorEvaluatorInstructions);
+});
 
 function suite(overrides: Partial<MentorEvalSuite> = {}): MentorEvalSuite {
   return {
