@@ -13,10 +13,11 @@ const input={step:'logic',stepTitle:'4 · Проверка связей',questio
 
 test('separate assistant window answers from MCP evidence without checking or changing the step',async()=>{
  let body:any;
+ const prepared={bundleId:'11111111-1111-4111-8111-111111111111',manifestHash:'hash',projectRevisionId:'revision',activeMode:'assistant' as const,modePolicyVersion:'assistant:test',documentationReleaseId:'test',purpose:'Справочный диалог',stageGoal:'Проверка связей',projectCard:{} as any,currentRequest:input.question,proposedInput:{},dialogue:[],dialogueRecovery:null,knowledgeSources:[],allowedOperations:[]};
  const result=await answerDilemmaAssistantHelp(input,{key:'fake',model:'fake',dilemmaModel:'gpt-5.6'},(async(_url,init)=>{
   body=JSON.parse(String(init?.body));
   return new Response(JSON.stringify({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({answer:'Объясните каждую связь конструкцией «для того чтобы — необходимо — потому что».',sourceIds:[methodSource.id]})}]}]}));
- }) as typeof fetch,async()=>[methodSource as any]);
+ }) as typeof fetch,async()=>[methodSource as any],async()=>prepared);
  assert.match(body.instructions,/свободное задание/);
  assert.match(body.instructions,/не является формальной проверкой/);
  assert.doesNotMatch(body.instructions,/проверен успешно|измени поле/);
@@ -26,9 +27,11 @@ test('separate assistant window answers from MCP evidence without checking or ch
  assert.equal(sent.currentFields.abReason,'Потому что…');
  assert.equal(sent.workflowSteps[0].fields.ab,'Каждый новый конкурент забирает часть продаж');
  assert.equal(sent.history[0].content,'Ранее я уже объяснил связь');
+ assert.equal(sent.contextBundle.bundleId,prepared.bundleId);
  assert.match(body.instructions,/История диалога восстанавливается сервером/);
  assert.equal(sent.methodEvidence[0].id,methodSource.id);
  assert.deepEqual(result.sourceIds,[methodSource.id]);
+ assert.equal(result.contextBundleId,prepared.bundleId);
 });
 
 test('assistant can review every saved belief without changing workflow state',async()=>{

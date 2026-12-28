@@ -597,6 +597,107 @@ export const aiMessages = pgTable(
   }),
 );
 
+export const projectCards = pgTable(
+  'project_cards',
+  {
+    situationId: uuid('situation_id')
+      .primaryKey()
+      .references(() => situations.id, { onDelete: 'cascade' }),
+    revisionId: uuid('revision_id')
+      .notNull()
+      .references(() => revisions.id, { onDelete: 'cascade' }),
+    activeMode: varchar('active_mode', { length: 16 }).notNull(),
+    content: jsonb('content').notNull(),
+    contentHash: varchar('content_hash', { length: 64 }).notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    revisionIdx: index('project_cards_revision_idx').on(table.revisionId),
+  }),
+);
+
+export const contextBundles = pgTable(
+  'context_bundles',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    situationId: uuid('situation_id')
+      .notNull()
+      .references(() => situations.id, { onDelete: 'cascade' }),
+    revisionId: uuid('revision_id')
+      .notNull()
+      .references(() => revisions.id, { onDelete: 'cascade' }),
+    actorId: uuid('actor_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    activeMode: varchar('active_mode', { length: 16 }).notNull(),
+    modePolicyVersion: varchar('mode_policy_version', { length: 255 }).notNull(),
+    documentationReleaseId: varchar('documentation_release_id', { length: 255 }).notNull(),
+    purpose: varchar('purpose', { length: 120 }).notNull(),
+    interactionKind: varchar('interaction_kind', { length: 40 }).notNull(),
+    correlationId: uuid('correlation_id').notNull(),
+    modelConfigurationId: varchar('model_configuration_id', { length: 255 }).notNull(),
+    assemblyRequest: jsonb('assembly_request').notNull(),
+    manifest: jsonb('manifest').notNull(),
+    manifestHash: varchar('manifest_hash', { length: 64 }).notNull(),
+    inputBudget: integer('input_budget').notNull(),
+    actualSize: integer('actual_size').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    situationIdx: index('context_bundles_situation_idx').on(table.situationId),
+    revisionIdx: index('context_bundles_revision_idx').on(table.revisionId),
+    correlationUnique: uniqueIndex('context_bundles_correlation_unique').on(table.correlationId),
+  }),
+);
+
+export const contextItems = pgTable(
+  'context_items',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    bundleId: uuid('bundle_id')
+      .notNull()
+      .references(() => contextBundles.id, { onDelete: 'cascade' }),
+    itemKind: varchar('item_kind', { length: 48 }).notNull(),
+    subjectRef: varchar('subject_ref', { length: 255 }).notNull(),
+    sourceRef: text('source_ref').notNull(),
+    status: varchar('status', { length: 24 }).notNull(),
+    representation: varchar('representation', { length: 32 }).notNull(),
+    content: jsonb('content'),
+    contentHash: varchar('content_hash', { length: 64 }),
+    inclusionReason: text('inclusion_reason').notNull(),
+    rebuildCondition: text('rebuild_condition').notNull(),
+    sensitivity: varchar('sensitivity', { length: 24 }).notNull(),
+    position: integer('position').notNull(),
+  },
+  (table) => ({
+    bundlePositionUnique: uniqueIndex('context_items_bundle_position_unique').on(table.bundleId, table.position),
+    bundleIdx: index('context_items_bundle_idx').on(table.bundleId),
+  }),
+);
+
+export const contextChecks = pgTable(
+  'context_checks',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    bundleId: uuid('bundle_id')
+      .notNull()
+      .references(() => contextBundles.id, { onDelete: 'cascade' }),
+    checkKind: varchar('check_kind', { length: 32 }).notNull(),
+    passed: boolean('passed').notNull(),
+    details: jsonb('details').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    bundleIdx: index('context_checks_bundle_idx').on(table.bundleId),
+  }),
+);
+
 export const mcpCache = pgTable(
   'mcp_cache',
   {
@@ -685,6 +786,14 @@ export type Feedback = typeof feedbacks.$inferSelect;
 export type NewFeedback = typeof feedbacks.$inferInsert;
 export type AiMessage = typeof aiMessages.$inferSelect;
 export type NewAiMessage = typeof aiMessages.$inferInsert;
+export type ProjectCard = typeof projectCards.$inferSelect;
+export type NewProjectCard = typeof projectCards.$inferInsert;
+export type ContextBundle = typeof contextBundles.$inferSelect;
+export type NewContextBundle = typeof contextBundles.$inferInsert;
+export type ContextItem = typeof contextItems.$inferSelect;
+export type NewContextItem = typeof contextItems.$inferInsert;
+export type ContextCheck = typeof contextChecks.$inferSelect;
+export type NewContextCheck = typeof contextChecks.$inferInsert;
 export type McpCacheEntry = typeof mcpCache.$inferSelect;
 export type NewMcpCacheEntry = typeof mcpCache.$inferInsert;
 export type AuditLogEntry = typeof auditLog.$inferSelect;

@@ -6,7 +6,7 @@ import { checkCloud, nodeFields, type Profile, type MethodIssue } from './cloud-
 export type AssistantMcpRetrieval={transport:'mcp-stdio';server:'pilot-mentor-methods';commit:string;sourceIds:string[]};
 export type DilemmaRevisionField='goal'|'needA'|'needB'|'actionA'|'actionB';
 export type AssumptionState='Есть основания'|'Есть основания сомневаться'|'Недостаточно данных';
-export type WorkflowCheck={mode:'local'|'ai';issues:MethodIssue[];note:string;assumptionState?:AssumptionState;acceptedRevisions?:Partial<Record<DilemmaRevisionField,string>>;method?:{version:string;methodId:string;sourceIds:string[]};semantic?:{status:'completed';retrieval:AssistantMcpRetrieval;links:LinkReview[];verification?:{model:string;passes:number}}};
+export type WorkflowCheck={mode:'local'|'ai';issues:MethodIssue[];note:string;contextBundleId?:string;assumptionState?:AssumptionState;acceptedRevisions?:Partial<Record<DilemmaRevisionField,string>>;method?:{version:string;methodId:string;sourceIds:string[]};semantic?:{status:'completed';retrieval:AssistantMcpRetrieval;links:LinkReview[];verification?:{model:string;passes:number}}};
 export function readWorkflowCheck(step:string,profile:Profile,raw:string|undefined):WorkflowCheck|null{
  try{
   const report=JSON.parse(raw||'null') as WorkflowCheck|null;

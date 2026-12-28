@@ -8,6 +8,34 @@
       "when": 1791872562704,
       "tag": "0000_boring_strong_guy",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1794292309000,
+      "tag": "0001_portal_identity",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794292309001,
+      "tag": "0002_situation_reviews",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1794292309002,
+      "tag": "0003_value_proposition",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798428250410,
+      "tag": "0004_context_assembly",
+      "breakpoints": true
     }
   ]
 }

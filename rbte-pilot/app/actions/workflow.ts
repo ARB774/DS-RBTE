@@ -1,5 +1,6 @@
 'use server';
 import { z } from 'zod';
+import { randomUUID } from 'node:crypto';
 import { and,eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { stepDrafts,users,reviewLimits } from '@/db/schema';
@@ -14,6 +15,7 @@ import { readDilemmaReviewReplies } from '@/lib/dilemma-review-replies';
 import { reviewConfig } from '@/lib/review-openai';
 import { reviewCooldownMs,reviewDailyLimit } from '@/lib/review-store';
 import { retrieveDilemmaAssistantMethods } from '@/lib/mentor-method-client';
+import { assembleContextBundle,contextVersions,syncProjectCard,type ContextKnowledgeSource } from '@/lib/context-bundle';
 export async function reviewWorkflow(id:string,step:string,version:number|string,consent:boolean):Promise<{version?:number;report?:WorkflowCheck;error?:string}>{
  const me=await requireUser();
  if(step==='result')return {error:'Шаг перенесён в архив.'};
@@ -37,16 +39,27 @@ export async function reviewWorkflow(id:string,step:string,version:number|string
    return {situation,drafts,draft,basis:hashBasis(step,situation.profile,contextOf(situation),drafts)};
   });
   const config=reviewConfig();
-  const dialogue=(await readWorkflowDialogue(db,id,24)).flatMap(entry=>entry.role==='learner'||entry.role==='assistant'?[{step:entry.step,role:entry.role,text:entry.text}]:[]);
+  const dialogue=(await readWorkflowDialogue(db,id)).flatMap(entry=>entry.role==='learner'||entry.role==='assistant'?[{step:entry.step,role:entry.role,text:entry.text}]:[]);
+  const prepareContext=async(sources:ContextKnowledgeSource[])=>{
+   const versions=contextVersions(sources,'assistant');
+   return assembleContextBundle(db,{
+    actorId:me.id,situationId:id,expectedRevisionId:job.situation.currentRevisionId,activeMode:'assistant',
+    purpose:'Содержательная проверка текущего шага',interactionKind:'formal_review',routeStep:step,
+    stageGoal:details?'Описание ситуации':definitionFor(step,job.situation.profile)?.title||step,
+    userRequest:'Проверить сохранённый результат текущего шага',...versions,
+    modelConfigurationId:job.situation.profile==='DILEMMA'?(config.dilemmaModel||config.model):config.model,
+    correlationId:randomUUID(),knowledgeSources:sources,inputBudget:140000,
+   });
+  };
   if(details){
    const fields=Object.fromEntries(fireDescriptionFields.map(key=>[key,job.situation[key]??'']));
-   const report=await evaluateWorkflow(step,job.situation,[{step,fields}],config,fetch,retrieveDilemmaAssistantMethods,dialogue);
+   const report=await evaluateWorkflow(step,job.situation,[{step,fields}],config,fetch,retrieveDilemmaAssistantMethods,dialogue,prepareContext);
    const {situation}=await ownedWorkflow(db,me.id,id);
    if(situation.updatedAt.toISOString()!==version)throw new Error('Записи изменились. Сохраните шаг и повторите проверку.');
-   await recordDialogueMessage(db,me.id,id,{step,role:'assistant',text:[report.note,...report.issues.flatMap(issue=>[issue.criterion,issue.observation,issue.question])].filter(Boolean).join('\n')||'Замечаний этой проверкой не выявлено.'});
+   await recordDialogueMessage(db,me.id,id,{step,role:'assistant',bundleId:report.contextBundleId,text:[report.note,...report.issues.flatMap(issue=>[issue.criterion,issue.observation,issue.question])].filter(Boolean).join('\n')||'Замечаний этой проверкой не выявлено.'});
    return {report};
   }
-  const report=job.situation.profile==='DILEMMA'&&step==='cloud'?await evaluateDilemmaCloud(job.situation,job.drafts,config,fetch,retrieveDilemmaAssistantMethods,dialogue):await evaluateWorkflow(step,job.situation,job.drafts,config,fetch,retrieveDilemmaAssistantMethods,dialogue);
+  const report=job.situation.profile==='DILEMMA'&&step==='cloud'?await evaluateDilemmaCloud(job.situation,job.drafts,config,fetch,retrieveDilemmaAssistantMethods,dialogue,prepareContext):await evaluateWorkflow(step,job.situation,job.drafts,config,fetch,retrieveDilemmaAssistantMethods,dialogue,prepareContext);
   const result=await db.transaction(async tx=>{
    // Lock owner first, matching saveDraft, so a concurrent save cannot race the check.
    const {situations}=await import('@/db/schema');
@@ -75,7 +88,8 @@ export async function reviewWorkflow(id:string,step:string,version:number|string
    fields.__basis=hashBasis(step,current.situation.profile,contextOf(current.situation),[...current.drafts.filter((d:any)=>d.step!==step),{step,fields}]);
    const [saved]=await tx.update(stepDrafts).set({fields,version:draft.version+1,updatedAt:new Date()}).where(and(eq(stepDrafts.situationId,id),eq(stepDrafts.step,step),eq(stepDrafts.version,draft.version))).returning();
    if(!saved)throw new Error('Записи изменились. Повторите проверку.');
-   await recordWorkflowRevision(tx,current.situation,step,fields,'Результат проверки ИИ по текущему шагу');
+   const revision=await recordWorkflowRevision(tx,current.situation,step,fields,'Результат проверки ИИ по текущему шагу');
+   await syncProjectCard(tx,current.situation,[...current.drafts.filter((item:any)=>item.step!==step),{step,fields,updatedAt:new Date()}],revision.id);
    return {version:saved.version,report:JSON.parse(fields.__check)};
   });
   return result;
