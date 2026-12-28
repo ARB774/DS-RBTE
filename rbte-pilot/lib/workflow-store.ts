@@ -36,27 +36,32 @@ export async function recordWorkflowRevision(tx:any,owner:any,step:string,fields
  const kinds:Record<string,string>={cloud:'STEP_43',decision:'STEP_44',trial:'STEP_45',result:'STEP_46'};
  const [revision]=await tx.insert(revisions).values({situationId:owner.id,number:(last?.number||0)+1,parentId:last?.id||null,kind:kinds[step]||'STEP_43',snapshot:{pilotVersion:2,step,profile:owner.profile,fields,methodVersion:TOC_VERSION,sourceIds:tocSourceIds(owner.profile,step)},createdBy:owner.creatorId,comment}).returning();
  if(advanceCurrentRevision)await tx.update(situations).set({currentRevisionId:revision.id,updatedAt:new Date()}).where(eq(situations.id,owner.id));
+ return revision;
 }
 
 export type DialogueRole='learner'|'assistant'|'pilot';
-export type WorkflowDialogueMessage={step:string;role:DialogueRole;text:string;requestId?:string};
+export type WorkflowDialogueMessage={step:string;role:DialogueRole;text:string;requestId?:string;bundleId?:string};
 
-export async function readWorkflowDialogue(database:any,id:string,limit=24):Promise<WorkflowDialogueMessage[]>{
- const rows=await database.select({snapshot:revisions.snapshot}).from(revisions)
-  .where(eq(revisions.situationId,id)).orderBy(desc(revisions.number)).limit(Math.max(120,limit*12));
- return rows.flatMap((row:{snapshot:unknown})=>{
+export async function readWorkflowDialogue(database:any,id:string,limit?:number):Promise<WorkflowDialogueMessage[]>{
+ let query=database.select({snapshot:revisions.snapshot}).from(revisions)
+  .where(eq(revisions.situationId,id)).orderBy(desc(revisions.number));
+ if(limit!==undefined)query=query.limit(Math.max(120,limit*12));
+ const rows=await query;
+ const messages=rows.flatMap((row:{snapshot:unknown})=>{
   const snapshot=row.snapshot;
   if(!snapshot||Array.isArray(snapshot)||typeof snapshot!=='object')return [];
   const dialogue=(snapshot as Record<string,unknown>).dialogue;
   if(!dialogue||Array.isArray(dialogue)||typeof dialogue!=='object')return [];
   const entry=dialogue as Record<string,unknown>;
   if(typeof entry.step!=='string'||!['learner','assistant','pilot'].includes(String(entry.role))||typeof entry.text!=='string')return [];
-  return [{step:entry.step,role:entry.role as DialogueRole,text:entry.text,...(typeof entry.requestId==='string'?{requestId:entry.requestId}:{})}];
- }).reverse().slice(-limit);
+  return [{step:entry.step,role:entry.role as DialogueRole,text:entry.text,...(typeof entry.requestId==='string'?{requestId:entry.requestId}:{}),...(typeof entry.bundleId==='string'?{bundleId:entry.bundleId}:{})}];
+ }).reverse();
+ return limit===undefined?messages:messages.slice(-limit);
 }
 
 export async function recordDialogueMessage(database:any,userId:string,id:string,entry:{
  step:string;role:DialogueRole;text:string;requestId?:string;
+ bundleId?:string;
 }){
  await database.transaction(async (tx:any)=>{
   const [owner]=await tx.select({id:situations.id}).from(situations)
@@ -70,6 +75,7 @@ export async function recordDialogueMessage(database:any,userId:string,id:string
 // without advancing the current form revision or invalidating an in-flight review.
 export async function appendDialogueMessage(tx:any,id:string,userId:string,entry:{
  step:string;role:DialogueRole;text:string;requestId?:string;
+ bundleId?:string;
 }){
  const [last]=await tx.select({id:revisions.id,number:revisions.number}).from(revisions)
   .where(eq(revisions.situationId,id)).orderBy(desc(revisions.number)).limit(1);

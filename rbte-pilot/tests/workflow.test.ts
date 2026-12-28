@@ -256,7 +256,7 @@ test('personal dilemma workflow stops before the provider when assistant documen
 test('database persistence: four profiles, history, ownership, locked situations, conflicts, baseline',async()=>{
  const pg=new PGlite();const database=drizzle(pg);
  try{
-  for(const name of ['0000_boring_strong_guy.sql','0001_portal_identity.sql','0002_situation_reviews.sql'])await pg.exec(await readFile(new URL('../db/migrations/'+name,import.meta.url),'utf8'));
+  for(const name of ['0000_boring_strong_guy.sql','0001_portal_identity.sql','0002_situation_reviews.sql','0004_context_assembly.sql'])await pg.exec(await readFile(new URL('../db/migrations/'+name,import.meta.url),'utf8'));
   const userId=randomUUID(),otherId=randomUUID();
   await database.insert(users).values([{id:userId,email:'author@example.test',name:'Автор',passwordHash:'unused'},{id:otherId,email:'other@example.test',name:'Другой',passwordHash:'unused'}]);
   for(const profile of ['DILEMMA','CONFLICT','LT_CLOUD','IMMUNITY'] as Profile[]){

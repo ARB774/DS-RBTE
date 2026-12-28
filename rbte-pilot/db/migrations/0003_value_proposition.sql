@@ -1,4 +1,4 @@
-BEGIN;
+BEGIN;--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS value_proposition_projects (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   owner_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -22,9 +22,9 @@ CREATE TABLE IF NOT EXISTS value_proposition_projects (
   visualization jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS value_proposition_projects_owner_idx ON value_proposition_projects(owner_id);
-CREATE INDEX IF NOT EXISTS value_proposition_projects_updated_idx ON value_proposition_projects(updated_at);
+);--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS value_proposition_projects_owner_idx ON value_proposition_projects(owner_id);--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS value_proposition_projects_updated_idx ON value_proposition_projects(updated_at);--> statement-breakpoint
 
 CREATE TABLE IF NOT EXISTS value_proposition_turns (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -33,10 +33,21 @@ CREATE TABLE IF NOT EXISTS value_proposition_turns (
   stage varchar(8) NOT NULL,
   content text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS value_proposition_turns_project_idx ON value_proposition_turns(project_id);
-CREATE INDEX IF NOT EXISTS value_proposition_turns_created_idx ON value_proposition_turns(created_at);
-ALTER TABLE value_proposition_projects OWNER TO rbtepilot_owner;
-ALTER TABLE value_proposition_turns OWNER TO rbtepilot_owner;
-GRANT SELECT, INSERT, UPDATE, DELETE ON value_proposition_projects, value_proposition_turns TO rbtepilot;
+);--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS value_proposition_turns_project_idx ON value_proposition_turns(project_id);--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS value_proposition_turns_created_idx ON value_proposition_turns(created_at);--> statement-breakpoint
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rbtepilot_owner') THEN
+    ALTER TABLE value_proposition_projects OWNER TO rbtepilot_owner;
+    ALTER TABLE value_proposition_turns OWNER TO rbtepilot_owner;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rbtepilot') THEN
+    GRANT SELECT, INSERT, UPDATE, DELETE
+      ON value_proposition_projects, value_proposition_turns
+      TO rbtepilot;
+  END IF;
+END
+$$;--> statement-breakpoint
 COMMIT;

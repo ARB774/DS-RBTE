@@ -8,6 +8,8 @@ import { definitionFor } from '@/lib/steps';
 import { dilemmaTitle } from '@/lib/dilemma-route';
 import { reviewConfig } from '@/lib/review-openai';
 import { answerDilemmaAssistantHelp,reviewDilemmaAssumptionFormulation,type AssumptionFormulationReview } from '@/lib/dilemma-assistant-help';
+import { assembleContextBundle,contextVersions,selectDialogueByBudget,type ContextKnowledgeSource } from '@/lib/context-bundle';
+import { retrieveDilemmaAssistantMethods } from '@/lib/mentor-method-client';
 
 const message=z.object({role:z.enum(['user','assistant']),content:z.string().trim().min(1).max(5000)}).strict();
 const issue=z.object({criterion:z.string().max(600),observation:z.string().max(600),question:z.string().max(600)}).strict();
@@ -23,6 +25,12 @@ const assumptionRequest=z.object({
 
 function assistantHistory(entries:Awaited<ReturnType<typeof readWorkflowDialogue>>){
  return entries.flatMap(entry=>entry.role==='learner'||entry.role==='assistant'?[{role:entry.role==='learner'?'user' as const:'assistant' as const,content:entry.text,step:entry.step}]:[]);
+}
+function modelHistory(entries:Awaited<ReturnType<typeof readWorkflowDialogue>>,step:string){
+ return assistantHistory(selectDialogueByBudget(entries,step,24000).messages);
+}
+function proposedInput(values:Record<string,string>,saved:Record<string,string>={}){
+ return Object.fromEntries(Object.entries(values).filter(([key,value])=>!key.startsWith('__')&&Boolean(value?.trim())&&value!==saved[key]));
 }
 
 export async function loadDilemmaAssistantHistory(id:string):Promise<{messages?:Array<{role:'user'|'assistant';content:string;step:string}>;error?:string}>{
@@ -43,7 +51,7 @@ export async function reviewDilemmaAssumption(input:unknown):Promise<{review?:As
  try{
   const {situation,drafts}=await ownedWorkflow(db,me.id,parsed.data.id);
   if(situation.profile!=='DILEMMA')throw new Error('Assumption review unavailable');
-  const history=assistantHistory(await readWorkflowDialogue(db,parsed.data.id,24));
+  const history=modelHistory(await readWorkflowDialogue(db,parsed.data.id),'assumptions');
   const definition=definitionFor('assumptions','DILEMMA');
   const field=definition?.fields.find(candidate=>candidate.key===parsed.data.key);
   if(!definition||!field)throw new Error('Unknown assumption');
@@ -64,12 +72,23 @@ export async function reviewDilemmaAssumption(input:unknown):Promise<{review?:As
    .filter((draft:any)=>draft.step!=='assumptions'&&definitionFor(draft.step,'DILEMMA'))
    .map((draft:any)=>({step:draft.step,stepTitle:dilemmaTitle(draft.step),fields:publicFields(draft.fields)}))
    .filter((draft:any)=>Object.keys(draft.fields).length>0);
+  const config=reviewConfig();
+  const prepareContext=async(sources:ContextKnowledgeSource[])=>{
+   const versions=contextVersions(sources,'assistant');
+   return assembleContextBundle(db,{
+    actorId:me.id,situationId:parsed.data.id,expectedRevisionId:situation.currentRevisionId,activeMode:'assistant',
+    purpose:'Проверка формулировки исходного предположения',interactionKind:'formal_review',routeStep:'assumptions',
+    stageGoal:dilemmaTitle('assumptions'),userRequest:`Проверить формулировку ${field.label}`,
+    unsavedInput:proposedInput({...parsed.data.currentFields,[parsed.data.key]:parsed.data.value},drafts.find((draft:any)=>draft.step==='assumptions')?.fields),
+    ...versions,modelConfigurationId:config.dilemmaModel||config.model,correlationId:requestId,knowledgeSources:sources,inputBudget:140000,
+   });
+  };
   const review=await reviewDilemmaAssumptionFormulation({
    key:parsed.data.key,label:field.label,value:parsed.data.value,
    situation:{signal:situation.signal||'',task:situation.task||'',desiredChange:situation.desiredChange||''},
    currentFields,workflowSteps,history,
-  },reviewConfig());
- await recordDialogueMessage(db,me.id,parsed.data.id,{step:'assumptions',role:'assistant',requestId,text:[review.message,review.revision,...review.split].filter(Boolean).join('\n')});
+  },config,fetch,retrieveDilemmaAssistantMethods,prepareContext);
+ await recordDialogueMessage(db,me.id,parsed.data.id,{step:'assumptions',role:'assistant',requestId,bundleId:review.contextBundleId,text:[review.message,review.revision,...review.split].filter(Boolean).join('\n')});
  return {review};
  }catch(error){
   const reason=error instanceof Error?error.message:'Unknown error';
@@ -91,7 +110,7 @@ export async function askDilemmaAssistantHelp(input:unknown):Promise<{answer?:st
  try{
   const {situation,drafts}=await ownedWorkflow(db,me.id,parsed.data.id);
   if(situation.profile!=='DILEMMA'||(parsed.data.step!=='details'&&!definitionFor(parsed.data.step,'DILEMMA')))throw new Error('Assistant help unavailable');
-  const history=assistantHistory(await readWorkflowDialogue(db,id,24));
+  const history=modelHistory(await readWorkflowDialogue(db,id),step);
   await recordDialogueMessage(db,me.id,id,{step,role:'learner',requestId,text:question});
   recorded=true;
   let remainingContext=60000;
@@ -110,12 +129,22 @@ export async function askDilemmaAssistantHelp(input:unknown):Promise<{answer?:st
    .filter((draft:any)=>draft.step!==parsed.data.step&&definitionFor(draft.step,'DILEMMA'))
    .map((draft:any)=>({step:draft.step,stepTitle:dilemmaTitle(draft.step),fields:publicFields(draft.step,draft.fields)}))
    .filter((draft:any)=>Object.keys(draft.fields).length>0);
+  const config=reviewConfig();
+  const prepareContext=async(sources:ContextKnowledgeSource[])=>{
+   const versions=contextVersions(sources,'assistant');
+   return assembleContextBundle(db,{
+    actorId:me.id,situationId:id,expectedRevisionId:situation.currentRevisionId,activeMode:'assistant',
+    purpose:'Справочный диалог помощника',interactionKind:'free_question',routeStep:step,
+    stageGoal:dilemmaTitle(step),userRequest:question,unsavedInput:proposedInput(parsed.data.currentFields,drafts.find((draft:any)=>draft.step===step)?.fields),
+    ...versions,modelConfigurationId:config.dilemmaModel||config.model,correlationId:requestId,knowledgeSources:sources,inputBudget:150000,
+   });
+  };
   const answer=await answerDilemmaAssistantHelp({
    step:parsed.data.step,stepTitle:dilemmaTitle(parsed.data.step),question:parsed.data.question,history,
    situation:{signal:situation.signal||'',task:situation.task||'',desiredChange:situation.desiredChange||''},
    currentFields:fields,workflowSteps,currentIssue:parsed.data.currentIssue,
-  },reviewConfig());
-  await recordDialogueMessage(db,me.id,id,{step,role:'assistant',requestId,text:answer.answer});
+  },config,fetch,retrieveDilemmaAssistantMethods,prepareContext);
+  await recordDialogueMessage(db,me.id,id,{step,role:'assistant',requestId,bundleId:answer.contextBundleId,text:answer.answer});
   return answer;
  }catch(error){
   console.error('dilemma-assistant-help-failed',error instanceof Error?error.message:'Unknown error');

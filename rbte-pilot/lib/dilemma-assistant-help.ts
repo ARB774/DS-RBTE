@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { retrieveDilemmaAssistantMethods, type MentorMethodSource } from './mentor-method-client';
+import type { ContextKnowledgeSource, ContextPreparation } from './context-bundle';
 
 export type AssistantHelpMessage={role:'user'|'assistant';content:string;step?:string};
 export type AssistantHelpIssue={criterion:string;observation:string;question:string};
@@ -28,7 +29,10 @@ const assumptionFormulationReviewSchema=z.object({
  if(value.status==='split'&&value.split.length<2)context.addIssue({code:'custom',message:'At least two statements are required'});
  if(value.status!=='split'&&value.split.length>0)context.addIssue({code:'custom',message:'Split must be empty'});
 });
-export type AssumptionFormulationReview=z.infer<typeof assumptionFormulationReviewSchema>;
+export type AssumptionFormulationReview=z.infer<typeof assumptionFormulationReviewSchema>&{contextBundleId?:string};
+function contextSources(sources:MentorMethodSource[]):ContextKnowledgeSource[]{
+ return sources.map(source=>({id:source.id,source:source.repo,document:source.path,revision:source.commit,origin:source.origin,retrievalId:source.excerptSha256,content:source.text}));
+}
 async function throwProviderError(response:Response):Promise<never>{
  let code='';
  try{
@@ -50,12 +54,14 @@ export async function answerDilemmaAssistantHelp(
  config:{key:string;model:string;dilemmaModel?:string},
  transport:typeof fetch=fetch,
  retrieveAssistant:(step:string,context?:string)=>Promise<MentorMethodSource[]>=retrieveDilemmaAssistantMethods,
+ prepareContext?:ContextPreparation,
 ){
  const retrievalContext=JSON.stringify({step:input.step,question:input.question,situation:input.situation,currentFields:input.currentFields,workflowSteps:input.workflowSteps,currentIssue:input.currentIssue}).slice(0,30000);
  const sources=await retrieveAssistant(input.step,retrievalContext);
  const sourceIds=[...new Set(sources.map(source=>source.id))];
  if(!sourceIds.length)throw new Error('Assistant documentation unavailable');
- const payload=JSON.stringify({...input,methodEvidence:sources.map(source=>({id:source.id,commit:source.commit,path:source.path,origin:source.origin,text:source.text}))});
+ const contextBundle=prepareContext?await prepareContext(contextSources(sources)):undefined;
+ const payload=JSON.stringify({...input,...(contextBundle?{contextBundle}:{}),methodEvidence:sources.map(source=>({id:source.id,commit:source.commit,path:source.path,origin:source.origin,text:source.text}))});
  if(payload.length>150000)throw new Error('Assistant help context is too large');
  const shape={type:'object',additionalProperties:false,required:['answer','sourceIds'],properties:{answer:{type:'string'},sourceIds:{type:'array',minItems:1,maxItems:8,items:{type:'string',enum:sourceIds}}}};
  const model=config.dilemmaModel||config.model;
@@ -70,7 +76,7 @@ export async function answerDilemmaAssistantHelp(
  if(output.some((item:any)=>item.type==='refusal'))throw new Error('Refusal');
  const parsed=answerSchema.parse(JSON.parse(output.filter((item:any)=>item.type==='output_text').map((item:any)=>item.text).join('')));
  if(parsed.sourceIds.some(id=>!sourceIds.includes(id)))throw new Error('Invalid source');
- return parsed;
+ return {...parsed,...(contextBundle?{contextBundleId:contextBundle.bundleId}:{})};
 }
 
 export async function reviewDilemmaAssumptionFormulation(
@@ -78,12 +84,14 @@ export async function reviewDilemmaAssumptionFormulation(
  config:{key:string;model:string;dilemmaModel?:string},
  transport:typeof fetch=fetch,
  retrieveAssistant:(step:string,context?:string)=>Promise<MentorMethodSource[]>=retrieveDilemmaAssistantMethods,
+ prepareContext?:ContextPreparation,
 ):Promise<AssumptionFormulationReview>{
  const retrievalContext=JSON.stringify({step:'assumptions',assumption:{key:input.key,label:input.label,value:input.value},situation:input.situation,currentFields:input.currentFields,workflowSteps:input.workflowSteps,history:input.history||[]}).slice(0,30000);
  const sources=await retrieveAssistant('assumptions',retrievalContext);
  const sourceIds=[...new Set(sources.map(source=>source.id))];
  if(!sourceIds.includes('TOC.M.004'))throw new Error('TOC.M.004 unavailable');
- const payload=JSON.stringify({...input,methodEvidence:sources.map(source=>({id:source.id,commit:source.commit,path:source.path,origin:source.origin,text:source.text}))});
+ const contextBundle=prepareContext?await prepareContext(contextSources(sources)):undefined;
+ const payload=JSON.stringify({...input,...(contextBundle?{contextBundle}:{}),methodEvidence:sources.map(source=>({id:source.id,commit:source.commit,path:source.path,origin:source.origin,text:source.text}))});
  if(payload.length>150000)throw new Error('Assumption review context is too large');
  const shape={type:'object',additionalProperties:false,required:['status','message','revision','split','sourceIds'],properties:{
   status:{type:'string',enum:['accepted','question','revision','split']},message:{type:'string'},revision:{type:['string','null']},split:{type:'array',maxItems:8,items:{type:'string'}},sourceIds:{type:'array',minItems:1,maxItems:8,items:{type:'string',enum:sourceIds}},
@@ -104,5 +112,5 @@ export async function reviewDilemmaAssumptionFormulation(
  if(output.some((item:any)=>item.type==='refusal'))throw new Error('Refusal');
  const parsed=assumptionFormulationReviewSchema.parse(JSON.parse(output.filter((item:any)=>item.type==='output_text').map((item:any)=>item.text).join('')));
  if(parsed.sourceIds.some(id=>!sourceIds.includes(id))||!parsed.sourceIds.includes('TOC.M.004'))throw new Error('Invalid source');
- return parsed;
+ return {...parsed,...(contextBundle?{contextBundleId:contextBundle.bundleId}:{})};
 }

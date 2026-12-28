@@ -3,6 +3,7 @@ export type AssistantDialogueContext={
  role:'learner'|'assistant';
  text:string;
 };
+import { selectDialogueByBudget } from './context-bundle';
 
 type PreviousIssue={field:string;criterion:string;observation:string;question:string;proposedValue?:string};
 
@@ -35,10 +36,11 @@ export function assistantInteractionContext(step:string,fields:Record<string,str
  const acceptedProposals=stringMap(fields.__acceptedAssistantProposals);
  const acceptedFormulations=stringMap(fields.__assumptionReviews);
  const review=previousReview(fields.__check);
- const recentDialogue=dialogue
-  .filter(item=>item.role==='learner'||item.role==='assistant')
-  .slice(-24)
-  .map(item=>({step:item.step,role:item.role,text:item.text.slice(0,5000)}));
+ const recentDialogue=selectDialogueByBudget(
+  dialogue.filter(item=>item.role==='learner'||item.role==='assistant').map(item=>({...item,text:item.text.slice(0,5000)})),
+  step,
+  24000,
+ ).messages;
  return {
   step,
   ...(review?{previousReview:review,currentQuestion:review.issues[0]?.question||null}:{}),

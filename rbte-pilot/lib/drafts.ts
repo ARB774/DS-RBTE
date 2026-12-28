@@ -7,6 +7,7 @@ import { hashBasis,contextOf } from './workflow-store';
 import { dilemmaCloudFlow } from './dilemma-cloud-flow';
 import { MANUAL_CLOUD_VERSION } from './cloud-entry';
 import { priorDilemmaReview } from './dilemma-review';
+import { syncProjectCard } from './context-bundle';
 function allDilemmaAssumptionsReviewed(fields:Record<string,string>){
  try{
   const reviews=JSON.parse(fields.__assumptionReviews||'{}') as Record<string,unknown>;
@@ -49,7 +50,11 @@ export async function persistDraft(database: any, userId: string, situationId: s
   else updated=await tx.update(stepDrafts).set({fields,version:version+1,updatedAt:new Date()})
    .where(and(eq(stepDrafts.situationId,situationId),eq(stepDrafts.step,step),eq(stepDrafts.version,version))).returning();
   if (!updated.length) throw new Error('Данные уже изменены в другой вкладке. Скопируйте свой текст и обновите страницу.');
-  await recordWorkflowRevision(tx,owner,step,fields,'Сохранение шага PILOT-2');
+  const revision=await recordWorkflowRevision(tx,owner,step,fields,'Сохранение шага PILOT-2');
+  if(!draftOnly){
+   const acceptedDrafts=[...drafts.filter((draft:any)=>draft.step!==step),{step,fields,updatedAt:new Date()}];
+   await syncProjectCard(tx,owner,acceptedDrafts,revision.id);
+  }
   return updated[0].version as number;
  });
 }
