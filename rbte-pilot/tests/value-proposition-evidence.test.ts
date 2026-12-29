@@ -56,6 +56,19 @@ test('assistant documentation is available on every personal-dilemma route step'
   }
 });
 
+test('точные элементы C–D′ доставляются в документах на каждом шаге личной дилеммы', () => {
+  for (const [step] of dilemmaSteps) {
+    const evidence = dilemmaAssistantEvidence(step);
+    const common = evidence.find(source => source.id === 'DS-RBTE.ASSISTANT-SKILL')?.text ?? '';
+    const profile = evidence.find(source => source.id === 'DS-RBTE.DILEMMA.ASSISTANT-SPEC')?.text ?? '';
+    assert.ok(common.includes('сохраняет точные конечные элементы'), `${step}: проверка точных элементов отсутствует`);
+    assert.ok(common.includes('результат по D–C не закрывает разрыв C–D′'), `${step}: проверки связей не разделены`);
+    assert.ok(/не опрашивая участника\s+повторно/.test(common), `${step}: повторное использование принятых ответов отсутствует`);
+    assert.ok(profile.includes('полной ответственности за второе направление'), `${step}: точное действие не сохранено в профиле`);
+    assert.ok(profile.includes('Пригодность каждой записи фиксируется по конкретной связи'), `${step}: раздельные результаты отсутствуют`);
+  }
+});
+
 test('current mentor documentation carries the previously accepted pilot corrections', () => {
   const fieldRules = valuePropositionEvidence('S2').map(source => source.text).join('\n');
   assert.match(fieldRules, /интернет-маркетинг/);
