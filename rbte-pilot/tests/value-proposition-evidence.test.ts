@@ -8,6 +8,14 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dilemmaSteps } from '../lib/dilemma-route';
 
+function readAssistantDocuments() {
+  return {
+    common: readFileSync(new URL('../../WP-45/Общий навык помощников.md', import.meta.url), 'utf8'),
+    profile: readFileSync(new URL('../../WP-45/ТЗ помощника по построению личной дилеммы.md', import.meta.url), 'utf8'),
+    criteria: readFileSync(new URL('../../WP-45/Критерии приёмки профиля Личная дилемма.md', import.meta.url), 'utf8'),
+  };
+}
+
 test('bundled excerpts match the pinned repository documents without invented method text', async () => {
   const checked = new Set<string>();
   for (const stage of valuePropositionStages) for (const source of valuePropositionEvidence(stage)) {
@@ -72,8 +80,7 @@ test('точные элементы C–D′ доставляются в док�
 test('рабочие документы требуют механизма на точной связи до выбора, а не формального покрытия', () => {
   // This checks the editable specification, not model behaviour or delivery of
   // uncommitted changes: the application bundle remains pinned to its Git revision.
-  const common = readFileSync(new URL('../../WP-45/Общий навык помощников.md', import.meta.url), 'utf8');
-  const criteria = readFileSync(new URL('../../WP-45/Критерии приёмки профиля Личная дилемма.md', import.meta.url), 'utf8');
+  const { common, criteria } = readAssistantDocuments();
   const mechanismStart = common.indexOf('**Проверка действия кандидата на точную посылку и связь.**');
   const mechanismEnd = common.indexOf('Если допуск не получен, помощник фиксирует текущую часть', mechanismStart);
   assert.ok(mechanismStart >= 0 && mechanismEnd > mechanismStart, 'отдельное правило проверки механизма отсутствует');
@@ -89,9 +96,7 @@ test('рабочие документы требуют механизма на �
 });
 
 test('рабочие документы сохраняют генерацию по всем посылкам до выбора и предварительного отбора', () => {
-  const common = readFileSync(new URL('../../WP-45/Общий навык помощников.md', import.meta.url), 'utf8');
-  const profile = readFileSync(new URL('../../WP-45/ТЗ помощника по построению личной дилеммы.md', import.meta.url), 'utf8');
-  const criteria = readFileSync(new URL('../../WP-45/Критерии приёмки профиля Личная дилемма.md', import.meta.url), 'utf8');
+  const { common, profile, criteria } = readAssistantDocuments();
   assert.match(common, /Генерация кандидатов предшествует выбору и помогает исследовать посылки/);
   assert.match(common, /кандидатов для всех принятых в работу посылок, а не только для заранее признанных\s+ограничивающими/);
   assert.match(common, /Статус «сохраняемая посылка»[\s\S]*?не заменяют генерацию кандидата/);
@@ -103,6 +108,20 @@ test('рабочие документы сохраняют генерацию п
   assert.match(profile, /Маша будет справляться одна/);
   assert.match(criteria, /Полный поиск\s+кандидатов не заменяется проверкой совместимости одной предпочитаемой идеи/);
   assert.match(criteria, /До формирования полного набора помощник требует выбрать главное/);
+});
+
+test('рабочие документы требуют сохранения смысла принятой посылки при проверке кандидата', () => {
+  const { common, profile, criteria } = readAssistantDocuments();
+  assert.match(common, /Сверка сохранения смысла принятой посылки/);
+  assert.match(common, /Принятая посылка и мишень кандидата фиксируются раздельно/);
+  assert.match(common, /Новое условие кандидата не переписывает принятую посылку/);
+  assert.match(common, /Совпадение слов не обязательно, но сохраняются субъект, утверждение,[\s\S]*?модальность, область и условия действия/);
+  assert.match(common, /убирает лишь новизну решений[\s\S]*?механизм по исходной П2 не показан/);
+  assert.match(common, /положительный статус затронутой пары снимается/);
+  assert.match(common, /тот же смысл выражен другими словами[\s\S]*?засчитывается/);
+  assert.match(profile, /мишень кандидата сверяется с принятой посылкой по §9\.1/);
+  assert.match(criteria, /20\. Принята П2[\s\S]*?новые[\s\S]*?переход к выбору/);
+  assert.match(criteria, /21\. Перефразирование без изменения смысла отклоняется/);
 });
 
 test('пакет доставляет проверку механизма на точной связи на каждом шаге личной дилеммы', () => {
