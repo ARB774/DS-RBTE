@@ -88,6 +88,21 @@ test('рабочие документы требуют механизма на �
   assert.match(criteria, /не засчитывается как механизм снятия ограничивающей силы/);
 });
 
+test('пакет доставляет проверку механизма на точной связи на каждом шаге личной дилеммы', () => {
+  const commonText = readFileSync(new URL('../../WP-45/Общий навык помощников.md', import.meta.url), 'utf8')
+    .replace(/\r\n/g, '\n').trimEnd() + '\n';
+  for (const [step] of dilemmaSteps) {
+    const common = dilemmaAssistantEvidence(step).find(source => source.id === 'DS-RBTE.ASSISTANT-SKILL');
+    assert.ok(common, `${step}: общий навык не доставлен`);
+    assert.equal(common.commit, mentorDocumentationVersion.dsRbte, `${step}: редакция отличается`);
+    assert.equal(common.text, commonText, `${step}: пакет не совпадает с текущим общим навыком`);
+    assert.equal(common.sha256, createHash('sha256').update(commonText).digest('hex'));
+    assert.match(common.text, /Проверка действия кандидата на точную посылку и связь/);
+    assert.match(common.text, /для принятой посылки механизм ещё не показан, выбор остаётся закрытым/);
+    assert.match(common.text, /Это не запрет таких идей и не требование опровергнуть посылки/);
+  }
+});
+
 test('current mentor documentation carries the previously accepted pilot corrections', () => {
   const fieldRules = valuePropositionEvidence('S2').map(source => source.text).join('\n');
   assert.match(fieldRules, /интернет-маркетинг/);
