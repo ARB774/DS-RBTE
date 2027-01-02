@@ -56,6 +56,53 @@ test('assistant documentation is available on every personal-dilemma route step'
   }
 });
 
+test('точные элементы C–D′ доставляются в документах на каждом шаге личной дилеммы', () => {
+  for (const [step] of dilemmaSteps) {
+    const evidence = dilemmaAssistantEvidence(step);
+    const common = evidence.find(source => source.id === 'DS-RBTE.ASSISTANT-SKILL')?.text ?? '';
+    const profile = evidence.find(source => source.id === 'DS-RBTE.DILEMMA.ASSISTANT-SPEC')?.text ?? '';
+    assert.ok(common.includes('сохраняет точные конечные элементы'), `${step}: проверка точных элементов отсутствует`);
+    assert.ok(common.includes('результат по D–C не закрывает разрыв C–D′'), `${step}: проверки связей не разделены`);
+    assert.ok(/не опрашивая участника\s+повторно/.test(common), `${step}: повторное использование принятых ответов отсутствует`);
+    assert.ok(profile.includes('полной ответственности за второе направление'), `${step}: точное действие не сохранено в профиле`);
+    assert.ok(profile.includes('Пригодность каждой записи фиксируется по конкретной связи'), `${step}: раздельные результаты отсутствуют`);
+  }
+});
+
+test('рабочие документы требуют механизма на точной связи до выбора, а не формального покрытия', () => {
+  // This checks the editable specification, not model behaviour or delivery of
+  // uncommitted changes: the application bundle remains pinned to its Git revision.
+  const common = readFileSync(new URL('../../WP-45/Общий навык помощников.md', import.meta.url), 'utf8');
+  const criteria = readFileSync(new URL('../../WP-45/Критерии приёмки профиля Личная дилемма.md', import.meta.url), 'utf8');
+  const mechanismStart = common.indexOf('**Проверка действия кандидата на точную посылку и связь.**');
+  const mechanismEnd = common.indexOf('Если допуск не получен, помощник фиксирует текущую часть', mechanismStart);
+  assert.ok(mechanismStart >= 0 && mechanismEnd > mechanismStart, 'отдельное правило проверки механизма отсутствует');
+  const mechanism = common.slice(mechanismStart, mechanismEnd);
+  assert.match(mechanism, /именно данная посылка на данной связи/);
+  assert.match(mechanism, /возможном сохранении его истинности/);
+  assert.match(mechanism, /для принятой посылки механизм ещё не показан, выбор остаётся закрытым/);
+  assert.match(mechanism, /сохраняет идею с правильной\s+привязкой/);
+  assert.match(mechanism, /Нельзя молча удалять посылку, переименовывать её в факт/);
+  assert.match(common, /П2 «каждому направлению ежедневно нужны собственные решения» и П3/);
+  assert.match(criteria, /Для П2\/П3 на A–C предложены самостоятельные команды/);
+  assert.match(criteria, /не засчитывается как механизм снятия ограничивающей силы/);
+});
+
+test('пакет доставляет проверку механизма на точной связи на каждом шаге личной дилеммы', () => {
+  const commonText = readFileSync(new URL('../../WP-45/Общий навык помощников.md', import.meta.url), 'utf8')
+    .replace(/\r\n/g, '\n').trimEnd() + '\n';
+  for (const [step] of dilemmaSteps) {
+    const common = dilemmaAssistantEvidence(step).find(source => source.id === 'DS-RBTE.ASSISTANT-SKILL');
+    assert.ok(common, `${step}: общий навык не доставлен`);
+    assert.equal(common.commit, mentorDocumentationVersion.dsRbte, `${step}: редакция отличается`);
+    assert.equal(common.text, commonText, `${step}: пакет не совпадает с текущим общим навыком`);
+    assert.equal(common.sha256, createHash('sha256').update(commonText).digest('hex'));
+    assert.match(common.text, /Проверка действия кандидата на точную посылку и связь/);
+    assert.match(common.text, /для принятой посылки механизм ещё не показан, выбор остаётся закрытым/);
+    assert.match(common.text, /Это не запрет таких идей и не требование опровергнуть посылки/);
+  }
+});
+
 test('current mentor documentation carries the previously accepted pilot corrections', () => {
   const fieldRules = valuePropositionEvidence('S2').map(source => source.text).join('\n');
   assert.match(fieldRules, /интернет-маркетинг/);
