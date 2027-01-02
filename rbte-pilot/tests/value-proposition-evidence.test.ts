@@ -69,6 +69,25 @@ test('точные элементы C–D′ доставляются в док�
   }
 });
 
+test('рабочие документы требуют механизма на точной связи до выбора, а не формального покрытия', () => {
+  // This checks the editable specification, not model behaviour or delivery of
+  // uncommitted changes: the application bundle remains pinned to its Git revision.
+  const common = readFileSync(new URL('../../WP-45/Общий навык помощников.md', import.meta.url), 'utf8');
+  const criteria = readFileSync(new URL('../../WP-45/Критерии приёмки профиля Личная дилемма.md', import.meta.url), 'utf8');
+  const mechanismStart = common.indexOf('**Проверка действия кандидата на точную посылку и связь.**');
+  const mechanismEnd = common.indexOf('Если допуск не получен, помощник фиксирует текущую часть', mechanismStart);
+  assert.ok(mechanismStart >= 0 && mechanismEnd > mechanismStart, 'отдельное правило проверки механизма отсутствует');
+  const mechanism = common.slice(mechanismStart, mechanismEnd);
+  assert.match(mechanism, /именно данная посылка на данной связи/);
+  assert.match(mechanism, /возможном сохранении его истинности/);
+  assert.match(mechanism, /для принятой посылки механизм ещё не показан, выбор остаётся закрытым/);
+  assert.match(mechanism, /сохраняет идею с правильной\s+привязкой/);
+  assert.match(mechanism, /Нельзя молча удалять посылку, переименовывать её в факт/);
+  assert.match(common, /П2 «каждому направлению ежедневно нужны собственные решения» и П3/);
+  assert.match(criteria, /Для П2\/П3 на A–C предложены самостоятельные команды/);
+  assert.match(criteria, /не засчитывается как механизм снятия ограничивающей силы/);
+});
+
 test('current mentor documentation carries the previously accepted pilot corrections', () => {
   const fieldRules = valuePropositionEvidence('S2').map(source => source.text).join('\n');
   assert.match(fieldRules, /интернет-маркетинг/);
