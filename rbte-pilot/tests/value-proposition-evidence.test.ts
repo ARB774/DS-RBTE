@@ -124,6 +124,29 @@ test('рабочие документы требуют сохранения см
   assert.match(criteria, /21\. Перефразирование без изменения смысла отклоняется/);
 });
 
+test('рабочие документы требуют совместной проверки выбранного решения против обеих потребностей', () => {
+  // Specification contract only: behavioural acceptance still requires a dialogue replay.
+  const { common, profile, criteria } = readAssistantDocuments();
+  const start = common.indexOf('**Обязательная совместная проверка выбранного D* против B/C.**');
+  const end = common.indexOf('### 9.2.', start);
+  assert.ok(start >= 0 && end > start);
+  const joint = common.slice(start, end);
+  assert.match(joint, /сам начинает эту проверку, не ожидая\s+напоминания/);
+  assert.match(joint, /два содержательных механизма/);
+  assert.match(joint, /в одних условиях/);
+  assert.match(joint, /общий ресурс не посчитан дважды/);
+  assert.match(joint, /подтверждение смысла обеих связей как совместной гипотезы/);
+  assert.match(joint, /переход к негативной ветви или\s+практической пробе закрыт/);
+  assert.match(joint, /Реальная беседа и проверка ресурсов не заменяют/);
+  assert.match(joint, /предлагает конкретную доработку уже после первой/);
+  assert.match(profile, /обязательно выполняет совместную проверку D\* против B\/C/);
+  assert.match(profile, /Шаг начинается только после совместной проверки/);
+  assert.match(criteria, /22\. После выбора D\*/);
+  assert.match(criteria, /23\. B и C признаются обеспеченными по отдельности/);
+  assert.match(criteria, /24\. Согласие с выбором D\*/);
+  assert.match(criteria, /Положительная проверка ЛД-10/);
+});
+
 test('пакет доставляет проверку механизма на точной связи на каждом шаге личной дилеммы', () => {
   const commonText = readFileSync(new URL('../../WP-45/Общий навык помощников.md', import.meta.url), 'utf8')
     .replace(/\r\n/g, '\n').trimEnd() + '\n';
